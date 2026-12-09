@@ -73,11 +73,6 @@ function menu_handle_start(array $user, string $payload): void
             msg_handle_incoming_link($user, $payload);
             return;
         }
-        if (strpos($payload, 'connect_') === 0) {
-            $target = substr($payload, 8);
-            conn_handle_target($user, $target);
-            return;
-        }
     }
     menu_send_main($chatId, $user);
 }
@@ -87,14 +82,6 @@ function menu_handle_text(array $user, string $text): bool
     $t = trim($text);
     if ($t === UI::t('menu_link', $user)) {
         menu_send_link($user);
-        return true;
-    }
-    if ($t === UI::t('menu_whisper', $user)) {
-        whisper_start($user);
-        return true;
-    }
-    if ($t === UI::t('menu_special', $user)) {
-        conn_start($user);
         return true;
     }
     if ($t === UI::t('menu_chats', $user)) {
@@ -170,89 +157,6 @@ function shortcuts_show(array $user): void
     $text = UI::t('shortcuts_title', $user) . "\n" . UI::t('shortcuts_hint', $user) . "\n\n";
     $text .= "• @Argneshin\n• https://t.me/DevParsi";
     Telegram::send($chatId, $text);
-}
-
-function conn_start(array $user): void
-{
-    $chatId = (int) $user['id'];
-    Db::run("UPDATE {p}users SET state = 'connect_target', state_data = NULL WHERE id = ?", [$chatId]);
-    Telegram::send($chatId, UI::t('connect_prompt', $user), [
-        'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
-    ]);
-}
-
-function conn_handle_target(array $user, string $target): void
-{
-    $chatId = (int) $user['id'];
-    $target = trim($target);
-    $other = null;
-    if (preg_match('/^\d+$/', $target)) {
-        $other = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [(int) $target]);
-    } else {
-        $t = ltrim($target, '@');
-        $other = Db::one("SELECT * FROM {p}users WHERE username = ? LIMIT 1", [$t]);
-    }
-    if (!$other || (int) $other['id'] === $chatId) {
-        Telegram::send($chatId, UI::t('not_found', $user));
-        return;
-    }
-    $slug = H::randomSlug(6);
-    $now  = time();
-    $linkId = Db::insert(
-        "INSERT INTO {p}links (user_id, slug, title, created_at) VALUES (?, ?, ?, ?)",
-        [(int) $other['id'], $slug, 'connect', $now]
-    );
-    $bot = (string) (H::$cfg['bot']['username'] ?? '');
-    $url = 'https://t.me/' . $bot . '?start=' . $slug;
-    Db::run("UPDATE {p}links SET title = ? WHERE id = ?", ['connect-' . $chatId, $linkId]);
-    Telegram::send($chatId, "🔗 لینک اتصال:\n" . $url);
-}
-
-function whisper_start(array $user): void
-{
-    $chatId = (int) $user['id'];
-    if (!H::rateLimit('whisper:' . $chatId, (int) (H::$cfg['limits']['whisper_per_hour'] ?? 20), 3600)) {
-        Telegram::send($chatId, UI::t('spam_wait', $user));
-        return;
-    }
-    Db::run("UPDATE {p}users SET state = 'whisper_text', state_data = NULL WHERE id = ?", [$chatId]);
-    Telegram::send($chatId, UI::t('whisper_prompt', $user), [
-        'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
-    ]);
-}
-
-function whisper_send(array $user, string $text): void
-{
-    $chatId = (int) $user['id'];
-    $text = trim($text);
-    if ($text === '' || mb_strlen($text) > (int) (H::$cfg['limits']['message_max_len'] ?? 4000)) {
-        Telegram::send($chatId, UI::t('invalid', $user));
-        return;
-    }
-    // انتخاب تصادفی یک کاربر دیگر
-    $other = Db::one(
-        "SELECT * FROM {p}users WHERE id <> ? ORDER BY RAND() LIMIT 1",
-        [$chatId]
-    );
-    if (!$other) {
-        Telegram::send($chatId, UI::t('not_found', $user));
-        return;
-    }
-    $msgId = Db::insert(
-        "INSERT INTO {p}messages (from_id, to_id, body, created_at) VALUES (?, ?, ?, ?)",
-        [$chatId, (int) $other['id'], $text, time()]
-    );
-    $bot = (string) (H::$cfg['bot']['username'] ?? '');
-    $kb = UI::messageActions($msgId, $other);
-    $body = "📥 <b>نجوا</b>\n\n" . H::e($text);
-    Telegram::send((int) $other['id'], $body, [
-        'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
-    ]);
-    H::log($chatId, 'whisper', ['to' => (int) $other['id']]);
-    Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
-    Telegram::send($chatId, UI::t('whisper_sent', $user), [
-        'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
-    ]);
 }
 
 function sleep_check_user(int $userId): ?string

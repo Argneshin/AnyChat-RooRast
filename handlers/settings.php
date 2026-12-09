@@ -9,9 +9,6 @@ function settings_handle_callback(array $user, string $sub): void
 {
     $chatId = (int) $user['id'];
     switch ($sub) {
-        case 'whisper':
-            Telegram::send($chatId, '📥 تنظیمات نجوا\n• حد پیام در ساعت: ' . (int) (H::$cfg['limits']['whisper_per_hour'] ?? 20));
-            break;
         case 'gender':
             Telegram::send($chatId, UI::t('gender_title', $user) . "\n" . UI::t('gender_hint', $user));
             break;
@@ -140,13 +137,6 @@ function settings_handle_state(array $user, string $state, string $text): bool
         case 'report_reason':
             $msgId = (int) ($user['state_data'] ?? 0);
             msg_report($user, $msgId, $text);
-            return true;
-        case 'whisper_text':
-            whisper_send($user, $text);
-            return true;
-        case 'connect_target':
-            conn_handle_target($user, $text);
-            Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
             return true;
         case 'add_channel':
             $cid = trim($text);

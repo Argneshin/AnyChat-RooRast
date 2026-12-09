@@ -78,7 +78,7 @@ Display name, welcome text, delivery mode, seen tick, reactions, safe mode (prot
 
 ## 8) Message flow
 
-Anonymous send without link (whisper), reply, reactions, seen tick, media up to 10 files, anti-spam (5 identical in 5 min -> temp block).
+Anonymous send via link, reply, reactions, seen tick, media up to 10 files, anti-spam (5 identical in 5 min -> temp block).
 
 ---
 

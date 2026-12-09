@@ -38,7 +38,6 @@ $config = [
         'slug_min'            => 4,
         'slug_max'            => 32,
         'username_changes'    => 3,
-        'whisper_per_hour'    => 20,
         'spam_count'          => 5,
         'spam_window'         => 300,
         'spam_block_minutes'  => 30,

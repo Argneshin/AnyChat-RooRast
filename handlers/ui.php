@@ -18,14 +18,12 @@ final class UI
     public static function mainKeyboard(array $user): array
     {
         $rows = [
-            [['text' => self::t('menu_link', $user)]],
-            [['text' => self::t('menu_special', $user)], ['text' => self::t('menu_whisper', $user)]],
-            [['text' => self::t('menu_chats', $user)], ['text' => self::t('menu_settings', $user)]],
-            [['text' => self::t('menu_connect', $user)]],
-            [['text' => self::t('menu_shortcuts', $user)]],
+            [['text' => '🔗 ' . self::t('menu_link', $user)]],
+            [['text' => '💬 ' . self::t('menu_chats', $user)], ['text' => '⚙️ ' . self::t('menu_settings', $user)]],
+            [['text' => '🛠 ' . self::t('menu_shortcuts', $user)]],
         ];
         if (H::isAdmin((int) $user['id'])) {
-            $rows[] = [['text' => '🛡 پنل مدیریت']];
+            $rows[] = [['text' => '🛡 ' . 'پنل مدیریت']];
         }
         return ['keyboard' => $rows, 'resize_keyboard' => true];
     }
@@ -39,7 +37,6 @@ final class UI
     {
         $t = fn(string $k) => self::t($k, $user);
         return ['inline_keyboard' => [
-            [['text' => $t('set_whisper'), 'callback_data' => 'cb:set:whisper']],
             [['text' => $t('set_gender'), 'callback_data' => 'cb:set:gender']],
             [['text' => $t('set_links'), 'callback_data' => 'cb:set:links']],
             [['text' => $t('set_name'), 'callback_data' => 'cb:set:name']],
