@@ -519,6 +519,14 @@ function msg_report(array $user, int $msgId, ?string $reason = null): void
     foreach ($admins as $aid) {
         Telegram::send((int) $aid, "🚩 گزارش جدید\nپیام #" . $msgId . "\nدلیل: " . H::e($reason));
     }
+    $rc = trim((string) H::setting('report_channel', ''));
+    if ($rc !== '') {
+        Telegram::call('sendMessage', [
+            'chat_id'    => $rc,
+            'text'       => "🚩 گزارش جدید\nپیام #" . $msgId . "\nدلیل: " . $reason,
+            'parse_mode' => 'HTML',
+        ]);
+    }
     Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
     Telegram::send($chatId, UI::t('reported', $user), [
         'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),

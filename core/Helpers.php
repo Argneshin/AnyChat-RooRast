@@ -218,4 +218,30 @@ final class H
     {
         return $text;
     }
+
+    /** اجرای کارهای دوره‌ای (cron) */
+    public static function runCron(): void
+    {
+        try {
+            Db::run("UPDATE {p}users SET is_banned = 0, ban_until = NULL WHERE is_banned = 1 AND ban_until IS NOT NULL AND ban_until <= ?", [time()]);
+            Db::run("DELETE FROM {p}spam WHERE created_at < ?", [time() - 86400]);
+            Db::run("DELETE FROM {p}sessions WHERE expires_at < ?", [time()]);
+            self::setSetting('last_cron_at', (string) time());
+        } catch (Throwable $e) {
+            error_log('cron failed: ' . $e->getMessage());
+        }
+    }
+
+    /** اجرای cron در صورت گذشتن فاصله */
+    public static function runCronIfDue(int $interval = 60): void
+    {
+        try {
+            $last = (int) (self::setting('last_cron_at', '0') ?? '0');
+            if (time() - $last >= $interval) {
+                self::runCron();
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
 }

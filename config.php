@@ -1,60 +1,83 @@
 <?php
 /*
-به نام خداوند یکتا
-
-سورس چت ناشناس روراست | پروژه تیم ارگنشین
-سازنده: DevParsi
-
-https://t.me/DevParsi [سازنده]
-https://t.me/Argneshin [تیم]
+RastChat v2 | راست‌چت
+RooRast platform | RRast.ir
+Team: Argneshin — Maker: DevParsi
+https://t.me/DevParsi [maker]
+https://t.me/Argneshin [team]
 */
-error_reporting(E_ALL);
-ini_set('display_errors', '0');
-ini_set('log_errors', '1');
-//========================== // token // ==============================
-define('API_KEY', 'Token'); // توکن ربات
-define('API_URL', 'https://api.telegram.org/bot' . API_KEY . '/');
-//========================== // config // ==============================
-$admin    = "Admin"; // آیدی عددی ادمین اصلی (فقط عدد، بدون @)
 
-$channel  = "Chnl"; // آیدی کانال بدون @
-$usernamebot  = "Bot"; // آیدی ربات
+// تنظیمات پیش‌فرض. نصب‌کننده فایل config.local.php را می‌سازد و این مقادیر را بازنویسی می‌کند.
+$config = [
+    'bot' => [
+        'token'    => '',
+        'username' => '',
+        'name_fa'  => 'راست‌چت',
+        'name_en'  => 'RastChat',
+    ],
+    'db' => [
+        'host'   => 'localhost',
+        'port'   => 3306,
+        'name'   => '',
+        'user'   => '',
+        'pass'   => '',
+        'prefix' => 'rc_',
+    ],
+    'web' => [
+        // آدرس کامل پوشه v2 روی دامنه، بدون / در آخر. نصب‌کننده خودکار پر می‌کند.
+        'base'           => '',
+        'session_name'   => 'rastchat_sid',
+        'panel_path'     => '/web/panel',
+        'login_max_age'  => 86400,
+    ],
+    'admin' => [
+        // آیدی عددی ادمین‌های ربات
+        'ids' => [],
+    ],
+    'limits' => [
+        'slug_min'            => 4,
+        'slug_max'            => 32,
+        'username_changes'    => 3,
+        'whisper_per_hour'    => 20,
+        'spam_count'          => 5,
+        'spam_window'         => 300,
+        'spam_block_minutes'  => 30,
+        'resend_cooldown'     => 30,
+        'media_group_max'     => 10,
+        'message_max_len'     => 4000,
+        'report_per_day'      => 20,
+    ],
+    'stars' => [
+        'enabled' => true,
+        'price'   => 50, // تعداد استارز برای معافیت
+        'days'    => 30,
+    ],
+    'brand' => [
+        'pearl'      => '#FFFDF9',
+        'warm_pearl' => '#F7F1E9',
+        'orange'     => '#F58220',
+        'deep'       => '#D95B16',
+        'apricot'    => '#FFB66D',
+        'ink'        => '#292723',
+        'charcoal'   => '#45413C',
+        'gray'       => '#8F8981',
+        'border'     => '#E9E1D8',
+        'surface'    => '#F5F1EC',
+        'success'    => '#27845D',
+        'warning'    => '#C98222',
+        'error'      => '#C9473D',
+        'info'       => '#397CB8',
+        'domain'     => 'RRast.ir',
+        'footer'     => '𝐂𝐨𝐩𝐲𝐫𝐢𝐠𝐡𝐭 © 𝐀𝐫𝐠𝐧𝐞𝐬𝐡𝐢𝐧 · 𝐍𝐨 𝐌𝐚𝐠𝐢𝐜, 𝐍𝐨 𝐓𝐫𝐢𝐜𝐤𝐬, 𝐉𝐮𝐬𝐭 𝐃𝐞𝐯𝐏𝐚𝐫𝐬𝐢 & 𝐂𝐨𝐟𝐟𝐞𝐞',
+    ],
+];
 
-$web = "https://telegram.server.com/Chat"; // محل قرارگیری سورس
-
-$botname = "چت ناشناس روراست";
-$channellog = "-1000000";
-
-$support = "Sup";
-
-$installKey = "ChangeMe"; // کلید نصب دیتابیس (lib/table.php) - حتما عوض کن
-
-$webhookSecret = ""; // توکن امنیتی وبهوک تلگرام - خالی = بررسی نمی‌شود
-
-$hadaddfuns = "1000"; // حداقل شارژ حساب
-$maxaddfuns = "10000"; // حداکثر شارژ حساب
-
-$token_amount = "100000"; // به ازای هر حرف چقدر قیمتش بیشتر شه
-$start_token = "7"; // از ۷ حرف به بعد مجانیه
-//========================== // database // ==============================
-$dbuser = "Db"; // یوزر دیتابیس
-$dbpass = "Db"; // رمز دیتابیس
-$dbname = "Db"; // نام دیتابیس
-$connect = @new mysqli('localhost', $dbuser, $dbpass, $dbname);
-if ($connect->connect_error) {
-    error_log('DB connect error: ' . $connect->connect_error);
-    if (PHP_SAPI !== 'cli') {
-        http_response_code(500);
+$localFile = __DIR__ . '/config.local.php';
+if (is_file($localFile)) {
+    $local = require $localFile;
+    if (is_array($local)) {
+        $config = array_replace_recursive($config, $local);
     }
-    exit('Database connection error.');
 }
-$connect->set_charset('utf8mb4');
-/*
-به نام خداوند یکتا
 
-سورس چت ناشناس روراست | پروژه تیم ارگنشین
-سازنده: DevParsi
-
-https://t.me/DevParsi [سازنده]
-https://t.me/Argneshin [تیم]
-*/
+return $config;

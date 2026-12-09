@@ -33,6 +33,9 @@ function msg_handle_update(array $user, array $message): void
         if (links_handle_state($user, $state, $text)) {
             return;
         }
+        if (admin_handle_state($user, $state, $text)) {
+            return;
+        }
         // ارسال به لینک
         if ($state === 'send_to_link') {
             msg_send_to_link($user, $stateData, $text, $media);

@@ -84,6 +84,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $ok = 'نصب کامل شد. وبهوک تنظیم شد.';
                 $step = 'done';
+                // تنظیم کرون به صورت خودکار (best-effort)
+                try {
+                    $cronPath = __DIR__ . '/cron.php';
+                    $cronCmd  = '* * * * * /usr/bin/php ' . $cronPath . ' >/dev/null 2>&1';
+                    $existing = (string) @shell_exec('crontab -l 2>/dev/null');
+                    if (strpos($existing, 'cron.php') === false) {
+                        $tmp = tempnam(sys_get_temp_dir(), 'rc_');
+                        if ($tmp) {
+                            file_put_contents($tmp, ($existing !== '' ? rtrim($existing) . "\n" : '') . $cronCmd . "\n");
+                            @shell_exec('crontab ' . escapeshellarg($tmp) . ' 2>&1');
+                            @unlink($tmp);
+                        }
+                    }
+                } catch (Throwable $e) {
+                    // ignore: poor-man's cron in bot.php covers it
+                }
+                // حذف خودکار نصب‌کننده
+                $selfDeleted = @unlink(__FILE__);
+                if (!$selfDeleted) {
+                    $ok .= ' لطفاً فایل install.php را دستی حذف کن.';
+                } else {
+                    $ok .= ' فایل install.php حذف شد.';
+                }
             }
         }
     }
