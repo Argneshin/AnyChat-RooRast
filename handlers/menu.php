@@ -59,11 +59,14 @@ function menu_send_main(int $chatId, array $user): void
 function menu_handle_start(array $user, string $payload): void
 {
     $chatId = (int) $user['id'];
-    // حالت خواب
-    $sleep = sleep_check_user((int) $user['id']);
-    if ($sleep) {
-        Telegram::send($chatId, $sleep);
-        return;
+    // Admin users skip sleep check (admin defined in config, not DB column)
+    if (!H::isAdmin($chatId)) {
+        // حالت خواب برای کاربران معمولی
+        $sleep = sleep_check_user($chatId);
+        if ($sleep) {
+            Telegram::send($chatId, $sleep);
+            return;
+        }
     }
     if ($payload !== '') {
         if (H::validSlug($payload)) {

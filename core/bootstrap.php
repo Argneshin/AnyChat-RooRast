@@ -18,6 +18,7 @@ $config = require __DIR__ . '/../config.php';
 require_once __DIR__ . '/Db.php';
 require_once __DIR__ . '/Telegram.php';
 require_once __DIR__ . '/Helpers.php';
+require_once __DIR__ . '/Lang.php';
 require_once __DIR__ . '/Schema.php';
 
 H::boot($config);
