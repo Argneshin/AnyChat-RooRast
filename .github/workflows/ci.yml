@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: rastchat_test
+          MYSQL_USER: rastchat
+          MYSQL_PASSWORD: rastchat
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=10s --health-timeout=5s --health-retries=10
+    strategy:
+      matrix:
+        php: ['8.2', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo, pdo_mysql, mbstring, json
+      - name: Create local config
+        run: |
+          cat > config.local.php <<'PHP'
+          <?php
+          return [
+              'db' => [
+                  'host' => '127.0.0.1',
+                  'port' => 3306,
+                  'name' => 'rastchat_test',
+                  'user' => 'rastchat',
+                  'pass' => 'rastchat',
+                  'prefix' => 'rc_',
+              ],
+              'bot' => [
+                  'token' => 'test-token',
+                  'username' => 'testbot',
+              ],
+              'admin' => ['ids' => [1]],
+              'web_base' => 'http://localhost',
+              'limits' => [],
+              'stars' => ['price' => 50],
+          ];
+          PHP
+      - name: PHP lint
+        run: |
+          find . -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Run tests
+        run: php tests/run.php

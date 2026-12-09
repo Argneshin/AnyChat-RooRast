@@ -13,20 +13,46 @@ require_once __DIR__ . '/handlers/links.php';
 require_once __DIR__ . '/handlers/messages.php';
 require_once __DIR__ . '/handlers/admin.php';
 
-// وبهوک: بررسی secret
+// وبهوک: فقط POST و secret اجباری
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    http_response_code(405);
+    exit;
+}
+$ct = (string) ($_SERVER['CONTENT_TYPE'] ?? '');
+if (stripos($ct, 'application/json') === false) {
+    http_response_code(415);
+    exit;
+}
+$len = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+if ($len < 0 || $len > 1048576) {
+    http_response_code(413);
+    exit;
+}
 $secret = (string) H::setting('webhook_secret', '');
 $gotSecret = (string) ($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? '');
-if ($secret !== '' && !hash_equals($secret, $gotSecret)) {
+if ($secret === '' || !hash_equals($secret, $gotSecret)) {
     http_response_code(403);
     exit;
 }
 
 $raw = file_get_contents('php://input');
-$update = json_decode($raw ?: '', true);
+$update = json_decode($raw ?: '', true, 512, JSON_INVALID_UTF8_IGNORE);
 if (!is_array($update)) {
-    http_response_code(200);
-    echo 'ok';
+    http_response_code(400);
     exit;
+}
+// جلوگیری از پردازش دوبارهٔ یک Update
+if (isset($update['update_id'])) {
+    $updId = (int) $update['update_id'];
+    if ($updId > 0) {
+        try {
+            Db::insert("INSERT INTO {p}webhook_updates (update_id, created_at) VALUES (?, ?)", [$updId, time()]);
+        } catch (Throwable $e) {
+            http_response_code(200);
+            echo 'ok';
+            exit;
+        }
+    }
 }
 
 // پردازش آپدیت
@@ -36,10 +62,7 @@ try {
     } elseif (isset($update['message'])) {
         process_message($update['message']);
     } elseif (isset($update['pre_checkout_query'])) {
-        Telegram::call('answerPreCheckoutQuery', [
-            'pre_checkout_query_id' => $update['pre_checkout_query']['id'],
-            'ok' => true,
-        ]);
+        process_pre_checkout($update['pre_checkout_query']);
     } elseif (isset($update['successful_payment'])) {
         process_payment($update['message'] ?? []);
     }
@@ -169,8 +192,11 @@ function process_callback(array $cb): void
     }
     // cb:admin:...
     if (strpos($data, 'cb:admin:') === 0) {
-        $action = substr($data, strlen('cb:admin:'));
-        admin_handle_callback($user, $action, '');
+        $rest = substr($data, strlen('cb:admin:'));
+        $parts = explode(':', $rest, 2);
+        $action = $parts[0];
+        $arg = $parts[1] ?? '';
+        admin_handle_callback($user, $action, $arg);
         Telegram::answer($cbId);
         return;
     }
@@ -179,6 +205,33 @@ function process_callback(array $cb): void
         // handled in messages state? add here
     }
     Telegram::answer($cbId);
+}
+
+function process_pre_checkout(array $q): void
+{
+    $id = (string) ($q['id'] ?? '');
+    $fromId = (int) ($q['from']['id'] ?? 0);
+    $payload = (string) ($q['invoice_payload'] ?? '');
+    $currency = (string) ($q['currency'] ?? '');
+    $amount = (int) ($q['total_amount'] ?? 0);
+    $ok = false;
+    if ($id !== '' && $fromId > 0 && $currency === 'XTR' && strpos($payload, 'stars_exempt:') === 0) {
+        $targetId = (int) substr($payload, strlen('stars_exempt:'));
+        if ($targetId === $fromId && $targetId > 0) {
+            $expected = (int) (H::$cfg['stars']['price'] ?? 50);
+            if ($expected > 0 && $amount === $expected) {
+                $ok = true;
+            }
+        }
+    }
+    Telegram::call('answerPreCheckoutQuery', [
+        'pre_checkout_query_id' => $id,
+        'ok' => $ok,
+        'error_message' => $ok ? null : 'پرداخت نامعتبر است.',
+    ]);
+    if (!$ok) {
+        H::log($fromId, 'pre_checkout_rejected', ['payload' => $payload, 'amount' => $amount]);
+    }
 }
 
 function process_payment(array $message): void
@@ -194,7 +247,14 @@ function process_payment(array $message): void
     }
     $userId = (int) substr($payload, strlen('stars_exempt:'));
     $chargeId = (string) ($sp['telegram_payment_charge_id'] ?? '');
-    if ($chargeId === '') {
+    $amount = (int) ($sp['total_amount'] ?? 0);
+    $currency = (string) ($sp['currency'] ?? '');
+    if ($chargeId === '' || $userId <= 0 || $userId !== (int) ($message['from']['id'] ?? 0)) {
+        return;
+    }
+    $expected = (int) (H::$cfg['stars']['price'] ?? 50);
+    if ($currency !== 'XTR' || $expected <= 0 || $amount !== $expected) {
+        H::log($userId, 'payment_invalid', ['charge' => $chargeId, 'amount' => $amount, 'currency' => $currency]);
         return;
     }
     $exists = Db::one("SELECT id FROM {p}star_payments WHERE charge_id = ? LIMIT 1", [$chargeId]);

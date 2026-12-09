@@ -165,6 +165,19 @@ final class Schema
                 created_at BIGINT NOT NULL,
                 UNIQUE KEY charge_uq (charge_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS {p}rate_limits (
+                k VARCHAR(191) NOT NULL PRIMARY KEY,
+                window_start BIGINT NOT NULL,
+                hits INT NOT NULL DEFAULT 0,
+                updated_at BIGINT NOT NULL,
+                KEY window_idx (window_start)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS {p}webhook_updates (
+                update_id BIGINT NOT NULL PRIMARY KEY,
+                created_at BIGINT NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         ];
     }
 
@@ -235,6 +248,46 @@ final class Schema
             }
         } catch (Throwable $e) {
             error_log('migrate plaques: ' . $e->getMessage());
+        }
+        // rate_limits
+        try {
+            $exists = Db::value(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?",
+                [Db::prefix() . 'rate_limits']
+            );
+            if ((int) $exists === 0) {
+                Db::pdo()->exec(Db::sql("CREATE TABLE IF NOT EXISTS {p}rate_limits (
+                    k VARCHAR(191) NOT NULL PRIMARY KEY,
+                    window_start BIGINT NOT NULL,
+                    hits INT NOT NULL DEFAULT 0,
+                    updated_at BIGINT NOT NULL,
+                    KEY window_idx (window_start)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"));
+                $done[] = 'rate_limits';
+            }
+        } catch (Throwable $e) {
+            error_log('migrate rate_limits: ' . $e->getMessage());
+        }
+        // webhook_updates
+        try {
+            $exists = Db::value(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?",
+                [Db::prefix() . 'webhook_updates']
+            );
+            if ((int) $exists === 0) {
+                Db::pdo()->exec(Db::sql("CREATE TABLE IF NOT EXISTS {p}webhook_updates (
+                    update_id BIGINT NOT NULL PRIMARY KEY,
+                    created_at BIGINT NOT NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"));
+                $done[] = 'webhook_updates';
+            }
+        } catch (Throwable $e) {
+            error_log('migrate webhook_updates: ' . $e->getMessage());
+        }
+        try {
+            Db::run("DELETE FROM {p}settings WHERE `key` = 'webhook_secret_plain'");
+        } catch (Throwable $e) {
+            error_log('migrate cleanup secret: ' . $e->getMessage());
         }
         return $done;
     }

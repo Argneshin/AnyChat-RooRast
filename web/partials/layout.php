@@ -32,8 +32,26 @@ function layout_end(): void
     echo '</body></html>';
 }
 
+function rastchat_session_params(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['SERVER_PORT'] ?? '') === '443');
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'secure'   => $secure,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
 function panel_require_login(): array
 {
+    rastchat_session_params();
     if (session_status() !== PHP_SESSION_ACTIVE) {
         session_start();
     }

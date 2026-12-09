@@ -7,6 +7,12 @@ Team: Argneshin — Maker: DevParsi
 
 require_once __DIR__ . '/core/bootstrap.php';
 
+if (rastchat_installed()) {
+    http_response_code(403);
+    echo 'نصب قبلاً انجام شده است. برای نصب مجدد فایل config.local.php را حذف کنید.';
+    exit;
+}
+
 $step = (string) ($_GET['step'] ?? 'welcome');
 $errors = [];
 $ok = '';
@@ -69,7 +75,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             // webhook secret
             H::setSetting('webhook_secret', $secret);
-            H::setSetting('webhook_secret_plain', $secret);
 
             // setWebhook
             $webhookUrl = rtrim($webBase, '/') . '/bot.php';

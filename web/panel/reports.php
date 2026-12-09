@@ -3,6 +3,10 @@ require_once __DIR__ . '/../../core/bootstrap.php';
 require_once __DIR__ . '/../partials/layout.php';
 $user = panel_require_login();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['rid'])) {
+    if (!H::csrfCheck($_POST['csrf'] ?? null)) {
+        http_response_code(403);
+        exit('CSRF invalid');
+    }
     Db::run("UPDATE {p}reports SET handled = 1 WHERE id = ?", [(int) $_POST['rid']]);
     H::redirect(H::base() . '/web/panel/reports.php');
 }
@@ -21,7 +25,7 @@ layout_start('گزارش‌ها', $user);
 <td><?php echo (int) $r['handled'] === 1 ? '✅' : '⏳'; ?></td>
 <td>
 <?php if ((int) $r['handled'] === 0): ?>
-<form method="post" style="display:inline"><input type="hidden" name="rid" value="<?php echo (int) $r['id']; ?>"><button class="btn btn-secondary" type="submit">انجام شد</button></form>
+<form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?php echo H::e(H::csrfToken()); ?>"><input type="hidden" name="rid" value="<?php echo (int) $r['id']; ?>"><button class="btn btn-secondary" type="submit">انجام شد</button></form>
 <?php endif; ?>
 </td>
 </tr>

@@ -3,6 +3,10 @@ require_once __DIR__ . '/../../core/bootstrap.php';
 require_once __DIR__ . '/../partials/layout.php';
 $user = panel_require_login();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!H::csrfCheck($_POST['csrf'] ?? null)) {
+        http_response_code(403);
+        exit('CSRF invalid');
+    }
     foreach (['bot_enabled', 'filter_adult', 'report_channel'] as $k) {
         if (isset($_POST[$k])) {
             H::setSetting($k, (string) $_POST[$k]);
@@ -15,6 +19,7 @@ layout_start('تنظیمات', $user);
 <h2>تنظیمات ربات</h2>
 <?php if (isset($_GET['ok'])): ?><div class="alert alert-ok">ذخیره شد.</div><?php endif; ?>
 <form method="post">
+<input type="hidden" name="csrf" value="<?php echo H::e(H::csrfToken()); ?>">
 <label>ربات فعال است؟</label>
 <select name="bot_enabled">
   <option value="1" <?php echo H::setting('bot_enabled', '1') === '1' ? 'selected' : ''; ?>>بله</option>

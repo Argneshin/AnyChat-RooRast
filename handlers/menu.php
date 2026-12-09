@@ -383,7 +383,10 @@ function msg_deliver(array $link, array $sender, string $text, array $media = []
     $source = (int) $link['seen_tick'] === 1 ? ' (شناسه: ' . $msgId . ')' : '';
     $ownerUser = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$owner]);
     $tag = ((int) ($ownerUser['tagging_on'] ?? 0) === 1) ? "🏷 " : '';
-    $body = $tag . "💬 <b>پیام جدید</b>" . $source . "\n\n" . H::e($text);
+    $caption = $tag . "💬 <b>پیام جدید</b>" . $source;
+    if ($text !== '' && $text !== '[media]') {
+        $caption .= "\n\n" . H::e($text);
+    }
     $safe = (int) $link['safe_mode'] === 1;
     $extra = [
         'reply_markup' => json_encode(UI::messageActions($msgId, ['id' => $owner, 'lang' => 'fa']), JSON_UNESCAPED_UNICODE),
@@ -391,15 +394,69 @@ function msg_deliver(array $link, array $sender, string $text, array $media = []
     if ($safe) {
         $extra['protect_content'] = true;
     }
-    $sent = Telegram::send($owner, $body, $extra);
-    if ($sent <= 0) {
-        // fallback بدون markup
-        Telegram::send($owner, $body);
+    $mediaType = (string) ($media['type'] ?? '');
+    $fileId = (string) ($media['file_id'] ?? '');
+    $sent = 0;
+    if ($fileId !== '' && $mediaType !== '') {
+        $cap = mb_substr($caption, 0, 1024);
+        switch ($mediaType) {
+            case 'photo':
+                $sent = Telegram::sendPhoto($owner, $fileId, $cap, $extra);
+                break;
+            case 'video':
+                $sent = Telegram::sendVideo($owner, $fileId, $cap, $extra);
+                break;
+            case 'document':
+                $sent = Telegram::sendDocument($owner, $fileId, $cap, $extra);
+                break;
+            case 'voice':
+                $sent = Telegram::sendVoice($owner, $fileId, $cap, $extra);
+                break;
+            case 'audio':
+                $sent = Telegram::sendAudio($owner, $fileId, $cap, $extra);
+                break;
+            case 'sticker':
+                $sent = Telegram::sendSticker($owner, $fileId, $extra);
+                if ($caption !== '') {
+                    Telegram::send($owner, $caption, $extra);
+                }
+                break;
+            case 'animation':
+                $sent = Telegram::sendAnimation($owner, $fileId, $cap, $extra);
+                break;
+            default:
+                $sent = Telegram::send($owner, $caption, $extra);
+        }
+        if ($sent <= 0 && $caption !== '') {
+            Telegram::send($owner, $caption, $extra);
+        }
+        if (mb_strlen($caption) > 1024 && $text !== '' && $text !== '[media]') {
+            Telegram::send($owner, H::e(mb_substr($text, 1024)), $safe ? ['protect_content' => true] : []);
+        }
+    } else {
+        $sent = Telegram::send($owner, $caption, $extra);
+        if ($sent <= 0) {
+            Telegram::send($owner, $caption);
+        }
     }
     // کانال‌های متصل
     $channels = Db::all("SELECT * FROM {p}channels WHERE user_id = ?", [$owner]);
     foreach ($channels as $ch) {
-        Telegram::send((int) $ch['chat_id'], "💬 پیام جدید برای " . H::e((string) $link['slug']) . "\n\n" . H::e($text), ['protect_content' => $safe]);
+        $channelExtra = $safe ? ['protect_content' => true] : [];
+        if ($fileId !== '' && $mediaType !== '') {
+            $cap = mb_substr($caption, 0, 1024);
+            switch ($mediaType) {
+                case 'photo': Telegram::sendPhoto((int) $ch['chat_id'], $fileId, $cap, $channelExtra); break;
+                case 'video': Telegram::sendVideo((int) $ch['chat_id'], $fileId, $cap, $channelExtra); break;
+                case 'document': Telegram::sendDocument((int) $ch['chat_id'], $fileId, $cap, $channelExtra); break;
+                case 'voice': Telegram::sendVoice((int) $ch['chat_id'], $fileId, $cap, $channelExtra); break;
+                case 'audio': Telegram::sendAudio((int) $ch['chat_id'], $fileId, $cap, $channelExtra); break;
+                case 'animation': Telegram::sendAnimation((int) $ch['chat_id'], $fileId, $cap, $channelExtra); break;
+                default: Telegram::send((int) $ch['chat_id'], $caption, $channelExtra);
+            }
+        } else {
+            Telegram::send((int) $ch['chat_id'], "💬 پیام جدید برای " . H::e((string) $link['slug']) . "\n\n" . H::e($text), $channelExtra);
+        }
     }
     H::log($senderId, 'message_sent', ['link' => $linkId, 'to' => $owner, 'msg' => $msgId]);
     return $msgId;
@@ -428,8 +485,8 @@ function chats_list(array $user): void
             continue;
         }
         $seen[$other] = true;
-        $name = $r['display_name'] ?: ($r['username'] ?: $r['uid']);
-        $lines[] = "• " . H::e((string) $name) . " — " . mb_substr((string) $r['body'], 0, 40);
+        $uid = (string) ($r['uid'] ?? '');
+        $lines[] = "• ناشناس" . ($uid !== '' ? " (" . H::e($uid) . ")" : "") . " — " . H::e(mb_substr((string) $r['body'], 0, 40));
     }
     Telegram::send($chatId, implode("\n", $lines));
 }
@@ -468,7 +525,7 @@ function msg_react(array $user, int $msgId, string $emoji): void
 {
     $chatId = (int) $user['id'];
     $msg = Db::one("SELECT * FROM {p}messages WHERE id = ? LIMIT 1", [$msgId]);
-    if (!$msg) {
+    if (!$msg || ((int) $msg['from_id'] !== $chatId && (int) $msg['to_id'] !== $chatId && !H::isAdmin($chatId))) {
         Telegram::answer('', UI::t('not_found', $user), true);
         return;
     }
@@ -505,7 +562,7 @@ function msg_report(array $user, int $msgId, ?string $reason = null): void
 {
     $chatId = (int) $user['id'];
     $msg = Db::one("SELECT * FROM {p}messages WHERE id = ? LIMIT 1", [$msgId]);
-    if (!$msg) {
+    if (!$msg || ((int) $msg['from_id'] !== $chatId && (int) $msg['to_id'] !== $chatId && !H::isAdmin($chatId))) {
         Telegram::send($chatId, UI::t('not_found', $user));
         return;
     }
@@ -533,7 +590,7 @@ function msg_report(array $user, int $msgId, ?string $reason = null): void
     if ($rc !== '') {
         Telegram::call('sendMessage', [
             'chat_id'    => $rc,
-            'text'       => "🚩 گزارش جدید\nپیام #" . $msgId . "\nدلیل: " . $reason,
+            'text'       => "🚩 گزارش جدید\nپیام #" . $msgId . "\nدلیل: " . H::e($reason),
             'parse_mode' => 'HTML',
         ]);
     }

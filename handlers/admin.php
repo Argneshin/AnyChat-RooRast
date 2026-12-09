@@ -24,6 +24,7 @@ function admin_panel(array $user): void
     $kb = ['inline_keyboard' => [
         [['text' => '👥 کاربران', 'callback_data' => 'cb:admin:users'], ['text' => '🚩 گزارش‌ها', 'callback_data' => 'cb:admin:reports']],
         [['text' => '📢 همگانی', 'callback_data' => 'cb:admin:broadcast'], ['text' => '📊 لاگ‌ها', 'callback_data' => 'cb:admin:logs']],
+        [['text' => '👤 مدیریت کاربر', 'callback_data' => 'cb:admin:manage_user']],
         [['text' => '⚙️ تنظیمات', 'callback_data' => 'cb:admin:settings']],
     ]];
     Telegram::send($chatId, $text, [
@@ -40,12 +41,13 @@ function admin_handle_callback(array $user, string $action, string $arg): void
     }
     switch ($action) {
         case 'users':
-            $rows = Db::all("SELECT id, uid, username, display_name, is_banned FROM {p}users ORDER BY id DESC LIMIT 20");
+            $rows = Db::all("SELECT id, uid, username, display_name, is_banned, user_level FROM {p}users ORDER BY id DESC LIMIT 20");
             $lines = ['👥 آخرین کاربران:'];
             foreach ($rows as $r) {
                 $name = $r['display_name'] ?: ($r['username'] ?: $r['uid']);
                 $ban = (int) $r['is_banned'] === 1 ? ' ⛔' : '';
-                $lines[] = '• ' . (int) $r['id'] . ' ' . H::e((string) $name) . $ban;
+                $lvl = ((string) ($r['user_level'] ?? 'normal') === 'vip') ? ' VIP' : '';
+                $lines[] = '• ' . (int) $r['id'] . ' ' . H::e((string) $name) . $lvl . $ban;
             }
             Telegram::send($chatId, implode("\n", $lines));
             break;
@@ -76,6 +78,61 @@ function admin_handle_callback(array $user, string $action, string $arg): void
         case 'settings':
             Telegram::send($chatId, '⚙️ تنظیمات ربات: ' . H::setting('bot_enabled', '1'));
             break;
+        case 'manage_user':
+            Db::run("UPDATE {p}users SET state = 'admin_user_lookup', state_data = NULL WHERE id = ?", [$chatId]);
+            Telegram::send($chatId, '👤 آیدی عددی یا @username کاربر را بفرست:', [
+                'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
+            ]);
+            break;
+        case 'manage':
+            $targetId = (int) $arg;
+            if ($targetId <= 0) {
+                Telegram::answer('', 'آیدی نامعتبر', true);
+                return;
+            }
+            $target = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$targetId]);
+            if (!$target) {
+                Telegram::answer('', 'کاربر یافت نشد', true);
+                return;
+            }
+            admin_show_user_manage($user, $targetId);
+            break;
+        case 'level':
+            $targetId = (int) $arg;
+            if ($targetId <= 0) {
+                Telegram::answer('', 'آیدی نامعتبر', true);
+                return;
+            }
+            $target = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$targetId]);
+            if (!$target) {
+                Telegram::answer('', 'کاربر یافت نشد', true);
+                return;
+            }
+            $new = ((string) ($target['user_level'] ?? 'normal') === 'vip') ? 'normal' : 'vip';
+            Db::run("UPDATE {p}users SET user_level = ? WHERE id = ?", [$new, $targetId]);
+            H::log($chatId, 'admin_set_level', ['target' => $targetId, 'level' => $new]);
+            Telegram::answer('', 'سطح تغییر کرد');
+            admin_show_user_manage($user, $targetId);
+            break;
+        case 'plaque':
+            $targetId = (int) $arg;
+            if ($targetId <= 0) {
+                Telegram::answer('', 'آیدی نامعتبر', true);
+                return;
+            }
+            $target = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$targetId]);
+            if (!$target) {
+                Telegram::answer('', 'کاربر یافت نشد', true);
+                return;
+            }
+            Db::run("UPDATE {p}users SET state = 'admin_award_plaque', state_data = ? WHERE id = ?", [(string) $targetId, $chatId]);
+            Telegram::send($chatId, '🏅 نام پلاک را بفرست (برای کاربر ' . $targetId . '):', [
+                'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
+            ]);
+            break;
+        case 'panel':
+            admin_panel($user);
+            break;
         default:
             admin_panel($user);
     }
@@ -104,5 +161,76 @@ function admin_handle_state(array $user, string $state, string $text): bool
         H::log($chatId, 'broadcast', ['sent' => $sent]);
         return true;
     }
+    if ($state === 'admin_user_lookup') {
+        $text = trim($text);
+        $target = null;
+        if (preg_match('/^\d+$/', $text)) {
+            $target = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [(int) $text]);
+        } else {
+            $t = ltrim($text, '@');
+            $target = Db::one("SELECT * FROM {p}users WHERE username = ? LIMIT 1", [$t]);
+        }
+        if (!$target) {
+            Telegram::send($chatId, '❌ کاربر یافت نشد.');
+            return true;
+        }
+        Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
+        admin_show_user_manage($user, (int) $target['id']);
+        return true;
+    }
+    if ($state === 'admin_award_plaque') {
+        $targetId = (int) ($user['state_data'] ?? 0);
+        if ($targetId <= 0) {
+            $row = Db::one("SELECT state_data FROM {p}users WHERE id = ? LIMIT 1", [$chatId]);
+            $targetId = (int) ($row['state_data'] ?? 0);
+        }
+        $name = trim($text);
+        if ($name === '') {
+            Telegram::send($chatId, UI::t('invalid', $user));
+            return true;
+        }
+        if ($targetId <= 0) {
+            Telegram::send($chatId, '❌ کاربر مشخص نشده.');
+            Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
+            return true;
+        }
+        Db::insert("INSERT INTO {p}plaques (user_id, name, earned_at) VALUES (?, ?, ?)", [$targetId, mb_substr($name, 0, 64), time()]);
+        H::log($chatId, 'admin_award_plaque', ['target' => $targetId, 'name' => $name]);
+        Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
+        Telegram::send($chatId, "✅ پلاک «" . H::e($name) . "» به کاربر $targetId اعطا شد.", [
+            'reply_markup' => json_encode(['inline_keyboard' => [
+                [['text' => '🔙 بازگشت به مدیریت کاربر', 'callback_data' => 'cb:admin:manage:' . $targetId]],
+                [['text' => '🔙 پنل مدیریت', 'callback_data' => 'cb:admin:panel']],
+            ]], JSON_UNESCAPED_UNICODE),
+        ]);
+        return true;
+    }
     return false;
+}
+
+function admin_show_user_manage(array $user, int $targetId): void
+{
+    $chatId = (int) $user['id'];
+    $target = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$targetId]);
+    if (!$target) {
+        Telegram::send($chatId, '❌ کاربر یافت نشد.');
+        return;
+    }
+    $level = (string) ($target['user_level'] ?? 'normal');
+    $levelFa = $level === 'vip' ? 'VIP' : 'معمولی';
+    $plaqueCount = (int) Db::value("SELECT COUNT(*) FROM {p}plaques WHERE user_id = ?", [$targetId]);
+    $name = $target['display_name'] ?: ($target['username'] ?: $target['uid']);
+    $text = "👤 مدیریت کاربر\n\n";
+    $text .= "🆔 آیدی: " . (int) $target['id'] . "\n";
+    $text .= "👤 نام: " . H::e((string) $name) . "\n";
+    $text .= "🔗 username: " . H::e((string) ($target['username'] ?? '-')) . "\n";
+    $text .= "📊 سطح: " . $levelFa . "\n";
+    $text .= "🏅 پلاک‌ها: " . $plaqueCount . "\n";
+    $text .= "⛔️ بن: " . ((int) ($target['is_banned'] ?? 0) === 1 ? 'بله' : 'خیر') . "\n";
+    $kb = ['inline_keyboard' => [
+        [['text' => '📊 تغییر سطح (' . $levelFa . ' → ' . ($level === 'vip' ? 'معمولی' : 'VIP') . ')', 'callback_data' => 'cb:admin:level:' . $targetId]],
+        [['text' => '🏅 اعطای پلاک', 'callback_data' => 'cb:admin:plaque:' . $targetId]],
+        [['text' => '🔙 بازگشت به پنل', 'callback_data' => 'cb:admin:panel']],
+    ]];
+    Telegram::send($chatId, $text, ['reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE)]);
 }

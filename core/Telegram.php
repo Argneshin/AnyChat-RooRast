@@ -111,6 +111,74 @@ final class Telegram
         ]);
     }
 
+    public static function sendPhoto(int $chatId, string $photo, string $caption = '', array $extra = []): int
+    {
+        return self::messageId('sendPhoto', array_merge([
+            'chat_id' => $chatId,
+            'photo'   => $photo,
+            'caption' => $caption,
+            'parse_mode' => 'HTML',
+        ], $extra));
+    }
+
+    public static function sendVideo(int $chatId, string $video, string $caption = '', array $extra = []): int
+    {
+        return self::messageId('sendVideo', array_merge([
+            'chat_id' => $chatId,
+            'video'   => $video,
+            'caption' => $caption,
+            'parse_mode' => 'HTML',
+        ], $extra));
+    }
+
+    public static function sendDocument(int $chatId, string $document, string $caption = '', array $extra = []): int
+    {
+        return self::messageId('sendDocument', array_merge([
+            'chat_id' => $chatId,
+            'document' => $document,
+            'caption' => $caption,
+            'parse_mode' => 'HTML',
+        ], $extra));
+    }
+
+    public static function sendVoice(int $chatId, string $voice, string $caption = '', array $extra = []): int
+    {
+        return self::messageId('sendVoice', array_merge([
+            'chat_id' => $chatId,
+            'voice'   => $voice,
+            'caption' => $caption,
+            'parse_mode' => 'HTML',
+        ], $extra));
+    }
+
+    public static function sendAudio(int $chatId, string $audio, string $caption = '', array $extra = []): int
+    {
+        return self::messageId('sendAudio', array_merge([
+            'chat_id' => $chatId,
+            'audio'   => $audio,
+            'caption' => $caption,
+            'parse_mode' => 'HTML',
+        ], $extra));
+    }
+
+    public static function sendSticker(int $chatId, string $sticker, array $extra = []): int
+    {
+        return self::messageId('sendSticker', array_merge([
+            'chat_id' => $chatId,
+            'sticker' => $sticker,
+        ], $extra));
+    }
+
+    public static function sendAnimation(int $chatId, string $animation, string $caption = '', array $extra = []): int
+    {
+        return self::messageId('sendAnimation', array_merge([
+            'chat_id' => $chatId,
+            'animation' => $animation,
+            'caption' => $caption,
+            'parse_mode' => 'HTML',
+        ], $extra));
+    }
+
     public static function fileUrl(string $fileId): ?string
     {
         $res = self::call('getFile', ['file_id' => $fileId]);

@@ -1,0 +1,19 @@
+# Secrets and local config
+config.local.php
+.env
+*.env
+
+# Runtime / temporary files
+*.log
+.cron.lock
+/tmp
+/backups
+
+# Diagnostic files
+diag*.php
+diag_tmp.php
+_envcheck.php
+
+# OS / editor
+.DS_Store
+Thumbs.db

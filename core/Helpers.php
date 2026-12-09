@@ -170,15 +170,38 @@ final class H
         return '<input type="hidden" name="csrf" value="' . self::e(self::csrfToken()) . '">';
     }
 
-    /** محدودیت نرخ ساده بر پایه فایل */
+    /** محدودیت نرخ اتمیک بر پایه دیتابیس (fallback: فایل) */
     public static function rateLimit(string $key, int $max, int $window): bool
     {
+        if ($max <= 0 || $window <= 0) {
+            return true;
+        }
+        $key = hash('sha256', $key);
+        $now = time();
+        $threshold = $now - $window;
+        try {
+            if (self::dbReady()) {
+                Db::run(
+                    "INSERT INTO {p}rate_limits (k, window_start, hits, updated_at) VALUES (?, ?, 1, ?)
+                     ON DUPLICATE KEY UPDATE
+                       hits = IF(window_start <= ?, 1, hits + 1),
+                       window_start = IF(window_start <= ?, ?, window_start),
+                       updated_at = ?",
+                    [$key, $now, $now, $threshold, $threshold, $now, $now]
+                );
+                $row = Db::one("SELECT hits FROM {p}rate_limits WHERE k = ? LIMIT 1", [$key]);
+                $hits = (int) ($row['hits'] ?? 1);
+                return $hits <= $max;
+            }
+        } catch (Throwable $e) {
+            error_log('rateLimit db failed: ' . $e->getMessage());
+        }
+        // fallback فایل‌بیس
         $dir = sys_get_temp_dir() . '/rastchat_rl';
         if (!is_dir($dir)) {
             @mkdir($dir, 0700, true);
         }
-        $file = $dir . '/' . hash('sha256', $key) . '.json';
-        $now  = time();
+        $file = $dir . '/' . $key . '.json';
         $hits = [];
         if (is_file($file)) {
             $data = json_decode((string) @file_get_contents($file), true);
@@ -186,13 +209,23 @@ final class H
                 $hits = $data;
             }
         }
-        $hits = array_values(array_filter($hits, fn($t) => is_int($t) && $t > $now - $window));
+        $hits = array_values(array_filter($hits, fn($t) => is_int($t) && $t > $threshold));
         if (count($hits) >= $max) {
             return false;
         }
         $hits[] = $now;
         @file_put_contents($file, json_encode($hits), LOCK_EX);
         return true;
+    }
+
+    private static function dbReady(): bool
+    {
+        try {
+            Db::pdo();
+            return true;
+        } catch (Throwable $e) {
+            return false;
+        }
     }
 
     public static function json(array $data, int $code = 200): void
