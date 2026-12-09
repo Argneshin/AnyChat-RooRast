@@ -18,12 +18,12 @@ final class UI
     public static function mainKeyboard(array $user): array
     {
         $rows = [
-            [['text' => '🔗 ' . self::t('menu_link', $user)]],
-            [['text' => '💬 ' . self::t('menu_chats', $user)], ['text' => '⚙️ ' . self::t('menu_settings', $user)]],
-            [['text' => '🛠 ' . self::t('menu_shortcuts', $user)]],
+            [['text' => self::t('menu_link', $user)]],
+            [['text' => self::t('menu_chats', $user)], ['text' => self::t('menu_settings', $user)]],
+            [['text' => self::t('menu_shortcuts', $user)]],
         ];
         if (H::isAdmin((int) $user['id'])) {
-            $rows[] = [['text' => '🛡 ' . 'پنل مدیریت']];
+            $rows[] = [['text' => '🛡 پنل مدیریت']];
         }
         return ['keyboard' => $rows, 'resize_keyboard' => true];
     }
