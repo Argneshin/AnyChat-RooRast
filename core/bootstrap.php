@@ -29,6 +29,11 @@ if (!empty($config['db']['name'])) {
     try {
         Db::boot($config['db']);
         $dbReady = true;
+        try {
+            Schema::migrate();
+        } catch (Throwable $e) {
+            error_log('schema migrate failed: ' . $e->getMessage());
+        }
     } catch (Throwable $e) {
         error_log('DB boot failed: ' . $e->getMessage());
     }

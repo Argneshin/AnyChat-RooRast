@@ -48,6 +48,9 @@ final class UI
             [['text' => $t('set_blocks'), 'callback_data' => 'cb:set:blocks']],
             [['text' => $t('set_stats'), 'callback_data' => 'cb:set:stats']],
             [['text' => $t('set_channels'), 'callback_data' => 'cb:set:channels']],
+            [['text' => '🏅 مدیریت پلاک‌ها', 'callback_data' => 'cb:set:plaques']],
+            [['text' => '🏷 حالت تگ‌گذاری ' . self::onOff((int) ($user['tagging_on'] ?? 0)), 'callback_data' => 'cb:set:tagging']],
+            [['text' => '🙈 مخفی کردن نام ' . self::onOff((int) ($user['hide_name'] ?? 0)), 'callback_data' => 'cb:set:hide_name']],
             [['text' => $t('set_delivery'), 'callback_data' => 'cb:set:delivery']],
             [['text' => $t('set_ids'), 'callback_data' => 'cb:set:ids']],
             [['text' => $t('set_filter'), 'callback_data' => 'cb:set:filter']],
@@ -68,6 +71,7 @@ final class UI
         $id = (int) $link['id'];
         return ['inline_keyboard' => [
             [['text' => $t('link_title') . ' ' . self::onOff((int) $link['welcome_on']), 'callback_data' => "cb:link:welcome:$id"]],
+            [['text' => '📡 وضعیت لینک ' . self::onOff((int) ($link['is_active'] ?? 1)), 'callback_data' => "cb:link:active:$id"]],
             [['text' => $t('link_seen') . ' ' . self::onOff((int) $link['seen_tick']), 'callback_data' => "cb:link:seen:$id"]],
             [['text' => $t('link_delivery') . ': ' . ((($link['delivery_mode'] ?? 'direct') === 'button') ? $t('delivery_button') : $t('delivery_direct')), 'callback_data' => "cb:link:delivery:$id"]],
             [['text' => $t('link_react') . ' ' . self::onOff((int) $link['reactions']), 'callback_data' => "cb:link:react:$id"]],
@@ -104,7 +108,11 @@ final class UI
 
     public static function profile(array $user): string
     {
-        $name = $user['display_name'] ?: ($user['username'] ?: $user['uid']);
+        if ((int) ($user['hide_name'] ?? 0) === 1) {
+            $name = 'ناشناس';
+        } else {
+            $name = $user['display_name'] ?: ($user['username'] ?: $user['uid']);
+        }
         $lines = [
             '👤 <b>' . H::e($name) . '</b>',
             '🆔 UID: <code>' . H::e($user['uid']) . '</code>',

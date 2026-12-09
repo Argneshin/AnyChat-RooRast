@@ -46,6 +46,23 @@ function settings_handle_callback(array $user, string $sub): void
         case 'channels':
             channels_show($user);
             break;
+        case 'plaques':
+            plaques_show($user);
+            break;
+        case 'tagging':
+            $new = ((int) ($user['tagging_on'] ?? 0) === 1) ? 0 : 1;
+            Db::run("UPDATE {p}users SET tagging_on = ? WHERE id = ?", [$new, $chatId]);
+            Telegram::answer('', UI::t('saved', $user));
+            $user = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$chatId]) ?: $user;
+            settings_open($user);
+            break;
+        case 'hide_name':
+            $new = ((int) ($user['hide_name'] ?? 0) === 1) ? 0 : 1;
+            Db::run("UPDATE {p}users SET hide_name = ? WHERE id = ?", [$new, $chatId]);
+            Telegram::answer('', UI::t('saved', $user));
+            $user = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$chatId]) ?: $user;
+            settings_open($user);
+            break;
         case 'delivery':
             Telegram::send($chatId, '📩 نحوه دریافت پیام:\n• direct: مستقیم\n• button: با دکمه مشاهده');
             break;
@@ -198,11 +215,60 @@ function stats_show(array $user): void
     $linkCount = (int) Db::value("SELECT COUNT(*) FROM {p}links WHERE user_id = ?", [$chatId]);
     $blockCount = (int) Db::value("SELECT COUNT(*) FROM {p}blocks WHERE user_id = ?", [$chatId]);
     $text = UI::t('stats_title', $user) . "\n\n";
-    $text .= "📤 ارسال شده: $msgCount\n";
-    $text .= "📥 دریافت شده: $recvCount\n";
-    $text .= "🔗 لینک‌ها: $linkCount\n";
+    $text .= "👤 نام: " . H::e((string) ($user['display_name'] ?: ($user['username'] ?: $user['uid']))) . "\n";
+    $text .= "🆔 آیدی عددی: " . (int) $user['id'] . "\n";
+    $text .= "📤 تعداد پیام‌های ارسال شده: $msgCount\n";
+    $text .= "📥 تعداد دریافت پیام‌ها: $recvCount\n";
+    // وضعیت لینک اصلی
+    $primaryLink = Db::one("SELECT * FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1", [$chatId]);
+    $linkStatus = ($primaryLink && (int) ($primaryLink['is_active'] ?? 1) === 1) ? 'فعال' : 'غیرفعال';
+    $text .= "🔗 وضعیت لینک: $linkStatus\n";
+    // سطح کاربری
+    $level = (string) ($user['user_level'] ?? 'normal');
+    $levelFa = $level === 'vip' ? 'VIP' : 'معمولی';
+    $text .= "📊 سطح کاربری: $levelFa\n";
+    // پلاک‌ها
+    $plaqueCount = (int) Db::value("SELECT COUNT(*) FROM {p}plaques WHERE user_id = ?", [$chatId]);
+    $text .= "🏅 تعداد پلاک‌ها: $plaqueCount\n";
+    $text .= "🔗 لینک‌های دلخواه: " . max(0, $linkCount - 1) . "\n";
+    // حالت امن
+    $safeMode = $primaryLink && (int) ($primaryLink['safe_mode'] ?? 0) === 1 ? 'فعال' : 'غیرفعال';
+    $text .= "🔒 حالت امن: $safeMode\n";
+    // حالت تگ‌گذاری
+    $tagging = (int) ($user['tagging_on'] ?? 0) === 1 ? 'فعال' : 'غیرفعال';
+    $text .= "🏷 حالت تگ‌گذاری: $tagging\n";
+    $text .= "👤 تغییر نام نمایشی: " . (empty($user['display_name']) ? 'تنظیم نشده' : H::e((string) $user['display_name'])) . "\n";
+    // کانال‌ها
+    $chanCount = (int) Db::value("SELECT COUNT(*) FROM {p}channels WHERE user_id = ?", [$chatId]);
+    $text .= "📢 کانال‌های من: " . ($chanCount > 0 ? $chanCount . ' کانال' : 'ثبت نشده') . "\n";
+    // پیام خوش‌آمدگویی
+    $welcomeOn = $primaryLink && (int) ($primaryLink['welcome_on'] ?? 0) === 1 ? 'فعال' : 'غیرفعال';
+    $text .= "📝 پیام خوش‌آمدگویی: $welcomeOn\n";
+    // مخفی کردن نام
+    $hideName = (int) ($user['hide_name'] ?? 0) === 1 ? 'فعال' : 'غیرفعال';
+    $text .= "🙈 مخفی کردن نام: $hideName\n";
     $text .= "⛔️ بلاک‌ها: $blockCount\n";
+    $text .= "🕐 آخرین فعالیت: " . date('Y-m-d H:i', (int) ($user['last_seen_at'] ?? time())) . "\n";
     Telegram::send($chatId, $text);
+}
+
+function plaques_show(array $user): void
+{
+    $chatId = (int) $user['id'];
+    $rows = Db::all("SELECT * FROM {p}plaques WHERE user_id = ? ORDER BY earned_at DESC", [$chatId]);
+    $lines = ['🏅 پلاک‌های من:'];
+    if (!$rows) {
+        $lines[] = 'هیچ پلاکی نداری.';
+    } else {
+        foreach ($rows as $r) {
+            $lines[] = '• ' . H::e((string) $r['name']) . ' — ' . date('Y-m-d', (int) $r['earned_at']);
+        }
+    }
+    Telegram::send($chatId, implode("\n", $lines), [
+        'reply_markup' => json_encode(['inline_keyboard' => [
+            [['text' => UI::t('back', $user), 'callback_data' => 'cb:set:close']],
+        ]], JSON_UNESCAPED_UNICODE),
+    ]);
 }
 
 function channels_show(array $user): void

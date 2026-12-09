@@ -27,6 +27,9 @@ final class Schema
                 state VARCHAR(64) NULL,
                 state_data TEXT NULL,
                 username_changes INT NOT NULL DEFAULT 0,
+                hide_name TINYINT NOT NULL DEFAULT 0,
+                tagging_on TINYINT NOT NULL DEFAULT 0,
+                user_level VARCHAR(16) NOT NULL DEFAULT 'normal',
                 created_at BIGINT NOT NULL,
                 updated_at BIGINT NOT NULL,
                 last_seen_at BIGINT NULL,
@@ -52,6 +55,7 @@ final class Schema
                 filter_on TINYINT NOT NULL DEFAULT 0,
                 spam_on TINYINT NOT NULL DEFAULT 1,
                 is_primary TINYINT NOT NULL DEFAULT 0,
+                is_active TINYINT NOT NULL DEFAULT 1,
                 created_at BIGINT NOT NULL,
                 UNIQUE KEY slug_uq (slug),
                 KEY user_idx (user_id)
@@ -144,6 +148,14 @@ final class Schema
                 expires_at BIGINT NOT NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
+            "CREATE TABLE IF NOT EXISTS {p}plaques (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                user_id BIGINT NOT NULL,
+                name VARCHAR(64) NOT NULL,
+                earned_at BIGINT NOT NULL,
+                KEY user_idx (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
             "CREATE TABLE IF NOT EXISTS {p}star_payments (
                 id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 user_id BIGINT NOT NULL,
@@ -164,6 +176,65 @@ final class Schema
             if (preg_match('/CREATE TABLE IF NOT EXISTS \{p\}([a-z_]+)/i', $sql, $m)) {
                 $done[] = $m[1];
             }
+        }
+        return $done;
+    }
+
+    /** مهاجرت: افزودن ستون‌ها/جدول‌های جدید به دیتابیس موجود */
+    public static function migrate(): array
+    {
+        $done = [];
+        // ستون‌های جدید users
+        $userCols = [
+            'hide_name'   => "ALTER TABLE {p}users ADD COLUMN hide_name TINYINT NOT NULL DEFAULT 0",
+            'tagging_on'  => "ALTER TABLE {p}users ADD COLUMN tagging_on TINYINT NOT NULL DEFAULT 0",
+            'user_level'  => "ALTER TABLE {p}users ADD COLUMN user_level VARCHAR(16) NOT NULL DEFAULT 'normal'",
+        ];
+        foreach ($userCols as $col => $sql) {
+            try {
+                $exists = Db::value(
+                    "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
+                    [Db::prefix() . 'users', $col]
+                );
+                if ((int) $exists === 0) {
+                    Db::pdo()->exec(Db::sql($sql));
+                    $done[] = 'users.' . $col;
+                }
+            } catch (Throwable $e) {
+                error_log('migrate users.' . $col . ': ' . $e->getMessage());
+            }
+        }
+        // ستون جدید links
+        try {
+            $exists = Db::value(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
+                [Db::prefix() . 'links', 'is_active']
+            );
+            if ((int) $exists === 0) {
+                Db::pdo()->exec(Db::sql("ALTER TABLE {p}links ADD COLUMN is_active TINYINT NOT NULL DEFAULT 1"));
+                $done[] = 'links.is_active';
+            }
+        } catch (Throwable $e) {
+            error_log('migrate links.is_active: ' . $e->getMessage());
+        }
+        // جدول plaques
+        try {
+            $exists = Db::value(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?",
+                [Db::prefix() . 'plaques']
+            );
+            if ((int) $exists === 0) {
+                Db::pdo()->exec(Db::sql("CREATE TABLE IF NOT EXISTS {p}plaques (
+                    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    user_id BIGINT NOT NULL,
+                    name VARCHAR(64) NOT NULL,
+                    earned_at BIGINT NOT NULL,
+                    KEY user_idx (user_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"));
+                $done[] = 'plaques';
+            }
+        } catch (Throwable $e) {
+            error_log('migrate plaques: ' . $e->getMessage());
         }
         return $done;
     }

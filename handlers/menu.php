@@ -309,6 +309,11 @@ function msg_handle_incoming_link(array $user, string $slug): void
         Telegram::send($chatId, '⛔️ بلاک شده‌ای.');
         return;
     }
+    // غیرفعال
+    if ((int) ($link['is_active'] ?? 1) !== 1) {
+        Telegram::send($chatId, '⛔️ این لینک غیرفعال است.');
+        return;
+    }
     // خواب
     $sleep = sleep_check_link($link);
     if ($sleep) {
@@ -376,7 +381,9 @@ function msg_deliver(array $link, array $sender, string $text, array $media = []
     );
     // ارسال به صاحب
     $source = (int) $link['seen_tick'] === 1 ? ' (شناسه: ' . $msgId . ')' : '';
-    $body = "💬 <b>پیام جدید</b>" . $source . "\n\n" . H::e($text);
+    $ownerUser = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$owner]);
+    $tag = ((int) ($ownerUser['tagging_on'] ?? 0) === 1) ? "🏷 " : '';
+    $body = $tag . "💬 <b>پیام جدید</b>" . $source . "\n\n" . H::e($text);
     $safe = (int) $link['safe_mode'] === 1;
     $extra = [
         'reply_markup' => json_encode(UI::messageActions($msgId, ['id' => $owner, 'lang' => 'fa']), JSON_UNESCAPED_UNICODE),

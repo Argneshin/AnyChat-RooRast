@@ -202,6 +202,16 @@ function links_handle_callback(array $user, string $action, string $arg): void
         }
         return;
     }
+    if ($action === 'active') {
+        $link = Db::one("SELECT * FROM {p}links WHERE id = ? AND user_id = ? LIMIT 1", [(int) $arg, $chatId]);
+        if ($link) {
+            $new = ((int) ($link['is_active'] ?? 1) === 1) ? 0 : 1;
+            Db::run("UPDATE {p}links SET is_active = ? WHERE id = ?", [$new, (int) $arg]);
+            Telegram::answer('', UI::t('saved', $user));
+            links_open($user, (int) $arg);
+        }
+        return;
+    }
     if ($action === 'spam') {
         $link = Db::one("SELECT * FROM {p}links WHERE id = ? AND user_id = ? LIMIT 1", [(int) $arg, $chatId]);
         if ($link) {
