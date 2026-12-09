@@ -1472,7 +1472,7 @@ if ($text == "/start" and $tc == 'private') {
 }
 
 //=======================// معرفی روراست و ارگنشین //=======================//
-if ($user['step'] == 'none' && (strpos($text, 'روراست') !== false or strpos($text, 'RooRast') !== false)) {
+if (($user['step'] === null || $user['step'] === '' || $user['step'] === 'none') && (strpos($text, 'روراست') !== false or strpos($text, 'RooRast') !== false)) {
     bot('sendmessage', [
         'chat_id' => $chat_id,
         'text' => "🤖 روراست چیست؟
@@ -1485,7 +1485,7 @@ if ($user['step'] == 'none' && (strpos($text, 'روراست') !== false or strpo
 💎 روراست یکی از پروژه‌های تیم ارگنشین است.",
     ]);
 }
-if ($user['step'] == 'none' && (strpos($text, 'ارگنشین') !== false or strpos($text, 'Argneshin') !== false)) {
+if (($user['step'] === null || $user['step'] === '' || $user['step'] === 'none') && (strpos($text, 'ارگنشین') !== false or strpos($text, 'Argneshin') !== false)) {
     bot('sendmessage', [
         'chat_id' => $chat_id,
         'text' => "👥 ارگنشین چیست؟
