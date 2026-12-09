@@ -12,7 +12,7 @@ final class Lang
 {
     private static array $dict = [
         'bot_name'        => ['راست‌چت | RastChat', 'RastChat | راست‌چت'],
-        'welcome'         => ["سلام 👋\nبه راست‌چت خوش آمدی.\nاینجا می‌توانی حرف دلت را بی‌نام بگویی و بی‌نام بشنوی.", "Hi 👋\nWelcome to RastChat.\nHere you can speak freely and listen kindly, without a name."],
+        'welcome'         => ["سلام 👋\nبه راست‌چت خوش آمدید.\nاینجا می‌توانید بی‌نام حرف بزنید و بی‌نام بشنوید — امن، ساده و بدون قضاوت.", "Hi 👋\nWelcome to RastChat.\nSpeak and listen anonymously — safe, simple, and judgment-free."],
         'menu_link'       => ['🔗 دریافت لینک ناشناس من', '🔗 My anonymous link'],
         'menu_chats'      => ['💬 گفتگوهای من', '💬 My chats'],
         'menu_settings'   => ['⚙️ تنظیمات', '⚙️ Settings'],

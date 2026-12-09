@@ -64,7 +64,7 @@ function msg_handle_update(array $user, array $message): void
     // دریافت پیام بدون state
     if ($text !== '' || $media) {
         // اگر کاربر لینکی باز کرده بود، ادامه ندارد؛ پیام عمومی
-        Telegram::send($chatId, '💡 از منوی اصلی یک گزینه را انتخاب کن.', [
+        Telegram::send($chatId, '💡 لطفاً یکی از گزینه‌های منوی اصلی را انتخاب کنید.', [
             'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
         ]);
     }
