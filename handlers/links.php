@@ -14,10 +14,11 @@ function links_list(array $user): void
         $kb['inline_keyboard'][] = [[
             'text' => (string) ($r['title'] ?: $r['slug']),
             'callback_data' => 'cb:link:open:' . (int) $r['id'],
+            'style' => 'primary',
         ]];
     }
-    $kb['inline_keyboard'][] = [['text' => UI::t('add_link', $user), 'callback_data' => 'cb:link:new']];
-    $kb['inline_keyboard'][] = [['text' => UI::t('back', $user), 'callback_data' => 'cb:set:close']];
+    $kb['inline_keyboard'][] = [['text' => UI::t('add_link', $user), 'callback_data' => 'cb:link:new', 'style' => 'success']];
+    $kb['inline_keyboard'][] = [['text' => UI::t('back', $user), 'callback_data' => 'cb:set:close', 'style' => 'primary']];
     Telegram::send($chatId, '🔗 لینک‌های من:', [
         'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
     ]);

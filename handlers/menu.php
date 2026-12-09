@@ -124,9 +124,10 @@ function menu_send_link(array $user): void
         $kbRows[] = [[
             'text' => (string) ($l['title'] ?: $l['slug']),
             'callback_data' => 'cb:link:open:' . (int) $l['id'],
+            'style' => 'primary',
         ]];
     }
-    $kbRows[] = [['text' => UI::t('add_link', $user), 'callback_data' => 'cb:link:new']];
+    $kbRows[] = [['text' => UI::t('add_link', $user), 'callback_data' => 'cb:link:new', 'style' => 'success']];
     Telegram::send($chatId, '🔗 لینک‌های ناشناس تو:', [
         'reply_markup' => json_encode(['inline_keyboard' => $kbRows], JSON_UNESCAPED_UNICODE),
     ]);

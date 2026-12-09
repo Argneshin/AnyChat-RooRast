@@ -22,10 +22,10 @@ function admin_panel(array $user): void
     $text .= "🔗 لینک‌ها: $links\n";
     $text .= "🚩 گزارش‌های باز: $reports\n";
     $kb = ['inline_keyboard' => [
-        [['text' => '👥 کاربران', 'callback_data' => 'cb:admin:users'], ['text' => '🚩 گزارش‌ها', 'callback_data' => 'cb:admin:reports']],
-        [['text' => '📢 همگانی', 'callback_data' => 'cb:admin:broadcast'], ['text' => '📊 لاگ‌ها', 'callback_data' => 'cb:admin:logs']],
-        [['text' => '👤 مدیریت کاربر', 'callback_data' => 'cb:admin:manage_user']],
-        [['text' => '⚙️ تنظیمات', 'callback_data' => 'cb:admin:settings']],
+        [['text' => '👥 کاربران', 'callback_data' => 'cb:admin:users', 'style' => 'primary'], ['text' => '🚩 گزارش‌ها', 'callback_data' => 'cb:admin:reports', 'style' => 'danger']],
+        [['text' => '📢 همگانی', 'callback_data' => 'cb:admin:broadcast', 'style' => 'primary'], ['text' => '📊 لاگ‌ها', 'callback_data' => 'cb:admin:logs', 'style' => 'primary']],
+        [['text' => '👤 مدیریت کاربر', 'callback_data' => 'cb:admin:manage_user', 'style' => 'primary']],
+        [['text' => '⚙️ تنظیمات', 'callback_data' => 'cb:admin:settings', 'style' => 'primary']],
     ]];
     Telegram::send($chatId, $text, [
         'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
@@ -199,8 +199,8 @@ function admin_handle_state(array $user, string $state, string $text): bool
         Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
         Telegram::send($chatId, "✅ پلاک «" . H::e($name) . "» به کاربر $targetId اعطا شد.", [
             'reply_markup' => json_encode(['inline_keyboard' => [
-                [['text' => '🔙 بازگشت به مدیریت کاربر', 'callback_data' => 'cb:admin:manage:' . $targetId]],
-                [['text' => '🔙 پنل مدیریت', 'callback_data' => 'cb:admin:panel']],
+                                 [['text' => '🔙 بازگشت به مدیریت کاربر', 'callback_data' => 'cb:admin:manage:' . $targetId, 'style' => 'primary']],
+                 [['text' => '🔙 پنل مدیریت', 'callback_data' => 'cb:admin:panel', 'style' => 'primary']],
             ]], JSON_UNESCAPED_UNICODE),
         ]);
         return true;
@@ -228,9 +228,9 @@ function admin_show_user_manage(array $user, int $targetId): void
     $text .= "🏅 پلاک‌ها: " . $plaqueCount . "\n";
     $text .= "⛔️ بن: " . ((int) ($target['is_banned'] ?? 0) === 1 ? 'بله' : 'خیر') . "\n";
     $kb = ['inline_keyboard' => [
-        [['text' => '📊 تغییر سطح (' . $levelFa . ' → ' . ($level === 'vip' ? 'معمولی' : 'VIP') . ')', 'callback_data' => 'cb:admin:level:' . $targetId]],
-        [['text' => '🏅 اعطای پلاک', 'callback_data' => 'cb:admin:plaque:' . $targetId]],
-        [['text' => '🔙 بازگشت به پنل', 'callback_data' => 'cb:admin:panel']],
+                 [['text' => '📊 تغییر سطح (' . $levelFa . ' → ' . ($level === 'vip' ? 'معمولی' : 'VIP') . ')', 'callback_data' => 'cb:admin:level:' . $targetId, 'style' => 'primary']],
+         [['text' => '🏅 اعطای پلاک', 'callback_data' => 'cb:admin:plaque:' . $targetId, 'style' => 'success']],
+         [['text' => '🔙 بازگشت به پنل', 'callback_data' => 'cb:admin:panel', 'style' => 'primary']],
     ]];
     Telegram::send($chatId, $text, ['reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE)]);
 }

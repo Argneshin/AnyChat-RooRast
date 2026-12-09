@@ -183,8 +183,8 @@ function blocks_show(array $user): void
     }
     Telegram::send($chatId, implode("\n", $lines), [
         'reply_markup' => json_encode(['inline_keyboard' => [
-            [['text' => '✅ آنبلاک کردن همه', 'callback_data' => 'cb:blocks:clear']],
-            [['text' => UI::t('back', $user), 'callback_data' => 'cb:set:close']],
+            [['text' => '✅ آنبلاک کردن همه', 'callback_data' => 'cb:blocks:clear', 'style' => 'success']],
+            [['text' => UI::t('back', $user), 'callback_data' => 'cb:set:close', 'style' => 'primary']],
         ]], JSON_UNESCAPED_UNICODE),
     ]);
 }
@@ -256,7 +256,7 @@ function plaques_show(array $user): void
     }
     Telegram::send($chatId, implode("\n", $lines), [
         'reply_markup' => json_encode(['inline_keyboard' => [
-            [['text' => UI::t('back', $user), 'callback_data' => 'cb:set:close']],
+            [['text' => UI::t('back', $user), 'callback_data' => 'cb:set:close', 'style' => 'primary']],
         ]], JSON_UNESCAPED_UNICODE),
     ]);
 }
@@ -274,8 +274,8 @@ function channels_show(array $user): void
         }
     }
     $kb = ['inline_keyboard' => [
-        [['text' => UI::t('add_channel', $user), 'callback_data' => 'cb:channel:add']],
-        [['text' => UI::t('back', $user), 'callback_data' => 'cb:set:close']],
+        [['text' => UI::t('add_channel', $user), 'callback_data' => 'cb:channel:add', 'style' => 'success']],
+        [['text' => UI::t('back', $user), 'callback_data' => 'cb:set:close', 'style' => 'primary']],
     ]];
     Telegram::send($chatId, implode("\n", $lines), [
         'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
@@ -318,9 +318,9 @@ function sleep_show(array $user): void
     $id = (int) $link['id'];
     Telegram::send($chatId, '🌙 حالت خواب لینک اصلی', [
         'reply_markup' => json_encode(['inline_keyboard' => [
-            [['text' => ((int) $link['sleep_on'] === 1 ? '🔴 خاموش کن' : '🟢 روشن کن'), 'callback_data' => "cb:link:sleep:$id"]],
-            [['text' => '✏️ تنظیم متن', 'callback_data' => "cb:link:sleeptext:$id"]],
-            [['text' => UI::t('back', $user), 'callback_data' => 'cb:set:close']],
+            [['text' => ((int) $link['sleep_on'] === 1 ? '🔴 خاموش کن' : '🟢 روشن کن'), 'callback_data' => "cb:link:sleep:$id", 'style' => 'primary']],
+            [['text' => '✏️ تنظیم متن', 'callback_data' => "cb:link:sleeptext:$id", 'style' => 'primary']],
+            [['text' => UI::t('back', $user), 'callback_data' => 'cb:set:close', 'style' => 'primary']],
         ]], JSON_UNESCAPED_UNICODE),
     ]);
 }

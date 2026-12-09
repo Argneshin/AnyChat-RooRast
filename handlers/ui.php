@@ -51,9 +51,9 @@ final class UI
             [['text' => $t('set_delivery'), 'callback_data' => 'cb:set:delivery']],
             [['text' => $t('set_ids'), 'callback_data' => 'cb:set:ids']],
             [['text' => $t('set_filter'), 'callback_data' => 'cb:set:filter']],
-            [['text' => $t('set_stars'), 'callback_data' => 'cb:set:stars']],
+            [['text' => $t('set_stars'), 'callback_data' => 'cb:set:stars', 'style' => 'success']],
             [['text' => $t('set_sleep'), 'callback_data' => 'cb:set:sleep']],
-            [['text' => $t('set_close'), 'callback_data' => 'cb:set:close']],
+            [['text' => $t('set_close'), 'callback_data' => 'cb:set:close', 'style' => 'danger']],
         ]];
     }
 
@@ -77,8 +77,8 @@ final class UI
             [['text' => $t('link_filter') . ' ' . self::onOff((int) $link['filter_on']), 'callback_data' => "cb:link:filter:$id"]],
             [['text' => $t('link_spam') . ' ' . self::onOff((int) $link['spam_on']), 'callback_data' => "cb:link:spam:$id"]],
             [['text' => $t('link_admins'), 'callback_data' => "cb:link:admins:$id"]],
-            [['text' => $t('link_delete'), 'callback_data' => "cb:link:del:$id"]],
-            [['text' => $t('back'), 'callback_data' => 'cb:set:links']],
+            [['text' => $t('link_delete'), 'callback_data' => "cb:link:del:$id", 'style' => 'danger']],
+            [['text' => $t('back'), 'callback_data' => 'cb:set:links', 'style' => 'primary']],
         ]];
     }
 
@@ -86,12 +86,12 @@ final class UI
     {
         $t = fn(string $k) => self::t($k, $user);
         $rows = [
-            [['text' => $t('reply'), 'callback_data' => "cb:msg:reply:$msgId"], ['text' => $t('block'), 'callback_data' => "cb:msg:block:$msgId"]],
+            [['text' => $t('reply'), 'callback_data' => "cb:msg:reply:$msgId", 'style' => 'primary'], ['text' => $t('block'), 'callback_data' => "cb:msg:block:$msgId", 'style' => 'danger']],
             [['text' => '👍', 'callback_data' => "cb:react:$msgId:👍"], ['text' => '👎', 'callback_data' => "cb:react:$msgId:👎"], ['text' => '❤️', 'callback_data' => "cb:react:$msgId:❤️"]],
-            [['text' => $t('report'), 'callback_data' => "cb:msg:report:$msgId"]],
+            [['text' => $t('report'), 'callback_data' => "cb:msg:report:$msgId", 'style' => 'danger']],
         ];
         if ($withResend) {
-            $rows[] = [['text' => $t('resend'), 'callback_data' => "cb:msg:resend:$msgId"]];
+            $rows[] = [['text' => $t('resend'), 'callback_data' => "cb:msg:resend:$msgId", 'style' => 'primary']];
         }
         return ['inline_keyboard' => $rows];
     }
