@@ -2,14 +2,15 @@
 /*
 به نام خداوند یکتا
 
-سورس چت ناشناس نوشته شده توسط ابوالفضل خاکی و منتشر شده در کانال آیرا تیم
+سورس چت ناشناس روراست | پروژه تیم ارگنشین
+سازنده: DevParsi
 
-لطفا درصورت انتشار آیدی نویسنده ذکر شود.
-
-https://AbolfazlKaj [نویسنده]
-https://IRA_Team [منتشر کننده]
+https://t.me/DevParsi [سازنده]
+https://t.me/Argneshin [تیم]
 */
-error_reporting(0);
+error_reporting(E_ALL);
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
 //========================== // token // ==============================
 define('API_KEY', 'Token'); // توکن ربات
 define('API_URL', 'https://api.telegram.org/bot' . API_KEY . '/');
@@ -21,12 +22,14 @@ $usernamebot  = "Bot"; // آیدی ربات
 
 $web = "https://telegram.server.com/Chat"; // محل قرارگیری سورس
 
-$botname = "چت ناشناس";
+$botname = "چت ناشناس روراست";
 $channellog = "-1000000";
 
 $support = "Sup";
 
-$MerchantID = "Merch"; // مرچند کد زرین پال
+$installKey = "ChangeMe"; // کلید نصب دیتابیس (lib/table.php) - حتما عوض کن
+
+$webhookSecret = ""; // توکن امنیتی وبهوک تلگرام - خالی = بررسی نمی‌شود
 
 $hadaddfuns = "1000"; // حداقل شارژ حساب
 $maxaddfuns = "10000"; // حداکثر شارژ حساب
@@ -43,10 +46,9 @@ $connect->set_charset('utf8mb4');
 /*
 به نام خداوند یکتا
 
-سورس چت ناشناس نوشته شده توسط ابوالفضل خاکی و منتشر شده در کانال آیرا تیم
+سورس چت ناشناس روراست | پروژه تیم ارگنشین
+سازنده: DevParsi
 
-لطفا درصورت انتشار آیدی نویسنده ذکر شود.
-
-https://AbolfazlKaj [نویسنده]
-https://IRA_Team [منتشر کننده]
+https://t.me/DevParsi [سازنده]
+https://t.me/Argneshin [تیم]
 */

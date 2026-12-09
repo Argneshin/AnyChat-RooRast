@@ -2,16 +2,21 @@
 /*
 به نام خداوند یکتا
 
-سورس چت ناشناس نوشته شده توسط ابوالفضل خاکی و منتشر شده در کانال آیرا تیم
+سورس چت ناشناس روراست | پروژه تیم ارگنشین
+سازنده: DevParsi
 
-لطفا درصورت انتشار آیدی نویسنده ذکر شود.
-
-https://AbolfazlKaj [نویسنده]
-https://IRA_Team [منتشر کننده]
+https://t.me/DevParsi [سازنده]
+https://t.me/Argneshin [تیم]
 */
+//======================// دسترسی امن //======================//
+if (PHP_SAPI !== 'cli') {
+  http_response_code(403);
+  exit('Forbidden');
+}
 //======================// START //======================//
-include '../bot.php';
-include '../config.php';
+include __DIR__ . '/../config.php';
+$admin_id = $admin; // آیدی عددی ادمین از config.php
+include_once __DIR__ . '/../bot.php';
 //=======================//  //=======================//
 $send = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `sendall` LIMIT 1"));
 //=======================// Function //=======================//
@@ -28,21 +33,26 @@ function Takhmin2($fil)
 if ($send['step'] == 'send') {
   $alluser = mysqli_num_rows(mysqli_query($connect, "select id from `user`"));
   $users = mysqli_query($connect, "SELECT id FROM `user` LIMIT 100 OFFSET {$send['sended']}");
-  if ($send['chat'] == false) {
-    while ($row = mysqli_fetch_assoc($users))
+  $sent_now = 0;
+  if (empty($send['chat'])) {
+    while ($row = mysqli_fetch_assoc($users)) {
       bot('sendmessage', [
         'chat_id' => $row['id'],
         'text' => $send['text'],
       ]);
+      $sent_now++;
+    }
   } else {
-    while ($row = mysqli_fetch_assoc($users))
+    while ($row = mysqli_fetch_assoc($users)) {
       bot('sendphoto', [
         'chat_id' => $row['id'],
         'photo' => $send['chat'],
         'caption' => $send['text'],
       ]);
+      $sent_now++;
+    }
   }
-  $connect->query("UPDATE `sendall` SET `sended` = `sended` + 100 LIMIT 1");
+  $connect->query("UPDATE `sendall` SET `sended` = `sended` + $sent_now LIMIT 1");
   $send = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `sendall` LIMIT 1"));
   $tddd = $send['sended'];
   $tfrigh = $alluser - $send['sended'];
@@ -60,7 +70,7 @@ if ($send['step'] == 'send') {
 
   if ($send['sended'] + 100 >= $alluser) {
     bot('sendMessage', [
-      'chat_id' => $admin[0],
+      'chat_id' => $admin_id,
       'text' => "✅ عملیات همگانی پایان یافت !",
       'parse_mode' => "HTML",
     ]);
@@ -80,13 +90,16 @@ if ($send['step'] == 'send') {
 if ($send['step'] == 'forward') {
   $alluser = mysqli_num_rows(mysqli_query($connect, "select id from `user`"));
   $users = mysqli_query($connect, "SELECT id FROM `user` LIMIT 100 OFFSET {$send['sended']}");
-  while ($row = mysqli_fetch_assoc($users))
+  $sent_now = 0;
+  while ($row = mysqli_fetch_assoc($users)) {
     bot('ForwardMessage', [
       'chat_id' => $row['id'],
       'from_chat_id' => $send['chat'],
       'message_id' => $send['text'],
     ]);
-  $connect->query("UPDATE `sendall` SET `sended` = `sended` + 100 LIMIT 1");
+    $sent_now++;
+  }
+  $connect->query("UPDATE `sendall` SET `sended` = `sended` + $sent_now LIMIT 1");
   $send = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `sendall` LIMIT 1"));
   $tddd = $send['sended'];
   $tfrigh = $alluser - $send['sended'];
@@ -103,7 +116,7 @@ if ($send['step'] == 'forward') {
   ]);
   if ($send['sended'] + 100 >= $alluser) {
     bot('sendMessage', [
-      'chat_id' => $admin[0],
+      'chat_id' => $admin_id,
       'text' => "✅ عملیات همگانی پایان یافت !",
       'parse_mode' => "HTML",
     ]);
@@ -138,10 +151,9 @@ while ($row = mysqli_fetch_assoc($result)) {
 /*
 به نام خداوند یکتا
 
-سورس چت ناشناس نوشته شده توسط ابوالفضل خاکی و منتشر شده در کانال آیرا تیم
+سورس چت ناشناس روراست | پروژه تیم ارگنشین
+سازنده: DevParsi
 
-لطفا درصورت انتشار آیدی نویسنده ذکر شود.
-
-https://AbolfazlKaj [نویسنده]
-https://IRA_Team [منتشر کننده]
+https://t.me/DevParsi [سازنده]
+https://t.me/Argneshin [تیم]
 */

@@ -2,12 +2,11 @@
 /*
 به نام خداوند یکتا
 
-سورس چت ناشناس نوشته شده توسط ابوالفضل خاکی و منتشر شده در کانال آیرا تیم
+سورس چت ناشناس روراست | پروژه تیم ارگنشین
+سازنده: DevParsi
 
-لطفا درصورت انتشار آیدی نویسنده ذکر شود.
-
-https://AbolfazlKaj [نویسنده]
-https://IRA_Team [منتشر کننده]
+https://t.me/DevParsi [سازنده]
+https://t.me/Argneshin [تیم]
 */
 /*	F	*/
 function jdate($format, $timestamp = '', $none = '', $time_zone = 'Asia/Tehran', $tr_num = 'fa')
@@ -663,4 +662,3 @@ function jalali_to_gregorian($jy, $jm, $jd, $mod = '')
 	}
 	return ($mod === '') ? array($gy, $gm, $gd) : $gy . $mod . $gm . $mod . $gd;
 }
-// این سورس توسط @AbolfazlKaj نوشته شده است و هرگونه فروش و پخش این سورس غیرمجاز و پیگیری قانونی به همراه خواهد داشت.
