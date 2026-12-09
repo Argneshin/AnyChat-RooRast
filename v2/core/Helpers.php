@@ -1,0 +1,221 @@
+<?php
+/*
+RastChat v2 | راست‌چت
+RooRast platform | RRast.ir
+Team: Argneshin — Maker: DevParsi
+*/
+
+/**
+ * توابع مشترک: امنیت، اعتبارسنجی، لاگ، برند.
+ */
+final class H
+{
+    public static array $cfg = [];
+
+    public static function boot(array $cfg): void
+    {
+        self::$cfg = $cfg;
+        date_default_timezone_set('Asia/Tehran');
+    }
+
+    public static function e($value): string
+    {
+        return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    public static function now(): int
+    {
+        return time();
+    }
+
+    public static function brand(string $key, string $fallback = ''): string
+    {
+        return (string) (self::$cfg['brand'][$key] ?? $fallback);
+    }
+
+    public static function footer(): string
+    {
+        return self::brand('footer');
+    }
+
+    public static function base(): string
+    {
+        $base = rtrim((string) (self::$cfg['web']['base'] ?? ''), '/');
+        if ($base !== '') {
+            return $base;
+        }
+        $https  = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['SERVER_PORT'] ?? '') === '443');
+        $scheme = $https ? 'https' : 'http';
+        $host   = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        $dir    = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+        $dir = preg_replace('#/(web|web/panel)$#', '', $dir);
+        if ($dir === '' || $dir === '/') {
+            $dir = '';
+        }
+        return $scheme . '://' . $host . $dir;
+    }
+
+    public static function isAdmin(int $userId): bool
+    {
+        $ids = array_map('intval', (array) (self::$cfg['admin']['ids'] ?? []));
+        return in_array($userId, $ids, true);
+    }
+
+    /** شناسه ثابت ۸ کاراکتری */
+    public static function uid8(): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+        $out = '';
+        for ($i = 0; $i < 8; $i++) {
+            $out .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+        return $out;
+    }
+
+    public static function randomSlug(int $len = 8): string
+    {
+        $alphabet = 'abcdefghijkmnopqrstuvwxyz23456789';
+        $out = '';
+        for ($i = 0; $i < $len; $i++) {
+            $out .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+        return $out;
+    }
+
+    public static function reservedSlugs(): array
+    {
+        return [
+            'admin', 'administrator', 'support', 'developer', 'devparsi', 'rastchat',
+            'roorast', 'argneshin', 'help', 'start', 'panel', 'login', 'api', 'bot',
+            'root', 'system', 'official', 'news', 'info', 'test', 'null', 'undefined',
+        ];
+    }
+
+    /** نام کاربری داخلی: ۴ تا ۳۲ کاراکتر، حروف/عدد/underscore */
+    public static function validUsername(string $name): bool
+    {
+        if (!preg_match('/^[A-Za-z0-9_]{4,32}$/', $name)) {
+            return false;
+        }
+        if (strpos($name, '__') !== false) {
+            return false;
+        }
+        return !in_array(strtolower($name), self::reservedSlugs(), true);
+    }
+
+    public static function validSlug(string $slug): bool
+    {
+        $min = (int) (self::$cfg['limits']['slug_min'] ?? 4);
+        $max = (int) (self::$cfg['limits']['slug_max'] ?? 32);
+        if (strlen($slug) < $min || strlen($slug) > $max) {
+            return false;
+        }
+        if (!preg_match('/^[A-Za-z0-9_]+$/', $slug)) {
+            return false;
+        }
+        return !in_array(strtolower($slug), self::reservedSlugs(), true);
+    }
+
+    public static function log(?int $actor, string $action, array $meta = [], string $ip = ''): void
+    {
+        try {
+            Db::run(
+                "INSERT INTO {p}logs (actor_id, action, meta, ip, created_at) VALUES (?, ?, ?, ?, ?)",
+                [$actor, $action, json_encode($meta, JSON_UNESCAPED_UNICODE), $ip, self::now()]
+            );
+        } catch (Throwable $e) {
+            error_log('log failed: ' . $e->getMessage());
+        }
+    }
+
+    public static function setting(string $key, ?string $default = null): ?string
+    {
+        try {
+            $v = Db::value("SELECT v FROM {p}settings WHERE k = ? LIMIT 1", [$key]);
+            return $v === null ? $default : (string) $v;
+        } catch (Throwable $e) {
+            return $default;
+        }
+    }
+
+    public static function setSetting(string $key, string $value): void
+    {
+        Db::run(
+            "INSERT INTO {p}settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)",
+            [$key, $value]
+        );
+    }
+
+    public static function csrfToken(): string
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            session_start();
+        }
+        if (empty($_SESSION['csrf'])) {
+            $_SESSION['csrf'] = bin2hex(random_bytes(32));
+        }
+        return $_SESSION['csrf'];
+    }
+
+    public static function csrfCheck(?string $token): bool
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            session_start();
+        }
+        return is_string($token) && !empty($_SESSION['csrf']) && hash_equals($_SESSION['csrf'], $token);
+    }
+
+    public static function csrfField(): string
+    {
+        return '<input type="hidden" name="csrf" value="' . self::e(self::csrfToken()) . '">';
+    }
+
+    /** محدودیت نرخ ساده بر پایه فایل */
+    public static function rateLimit(string $key, int $max, int $window): bool
+    {
+        $dir = sys_get_temp_dir() . '/rastchat_rl';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0700, true);
+        }
+        $file = $dir . '/' . hash('sha256', $key) . '.json';
+        $now  = time();
+        $hits = [];
+        if (is_file($file)) {
+            $data = json_decode((string) @file_get_contents($file), true);
+            if (is_array($data)) {
+                $hits = $data;
+            }
+        }
+        $hits = array_values(array_filter($hits, fn($t) => is_int($t) && $t > $now - $window));
+        if (count($hits) >= $max) {
+            return false;
+        }
+        $hits[] = $now;
+        @file_put_contents($file, json_encode($hits), LOCK_EX);
+        return true;
+    }
+
+    public static function json(array $data, int $code = 200): void
+    {
+        http_response_code($code);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($data, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    public static function redirect(string $url): void
+    {
+        header('Location: ' . $url, true, 303);
+        exit;
+    }
+
+    public static function clientIp(): string
+    {
+        return (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    }
+
+    public static function fa(string $text): string
+    {
+        return $text;
+    }
+}

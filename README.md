@@ -299,7 +299,15 @@ https://example.com/Chat/lib/index.php
 
 ---
 
-## ۱۰. تغییرات نسخه ۲
+## ۱۰. نسخه ۲ (RastChat v2)
+
+نسخه ۲ در پوشه `v2/` قرار دارد. شامل ربات ماژولار، وب‌پنل مدیریت، نصب‌کننده خودکار، مهاجرت از نسخه ۱ و Design System برند RooRast است.
+
+- مستندات: [v2/docs/README.fa.md](v2/docs/README.fa.md) | [v2/docs/README.en.md](v2/docs/README.en.md)
+- راهنمای ایجنت: [v2/AGENTS.fa.md](v2/AGENTS.fa.md) | [v2/AGENTS.en.md](v2/AGENTS.en.md)
+- نصب: `v2/install.php`
+
+## ۱۰. تغییرات نسخه ۲ (نسخه ۱)
 
 - توکن امنیتی وبهوک تلگرام اضافه شد (`$webhookSecret`).
 - آپدیت‌های غیرپیام دیگر ربات را کرش نمی‌کنند.

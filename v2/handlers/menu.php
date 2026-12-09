@@ -1,0 +1,548 @@
+<?php
+/*
+RastChat v2 | راست‌چت
+RooRast platform | RRast.ir
+Team: Argneshin — Maker: DevParsi
+*/
+
+/**
+ * منوی اصلی، شروع، تنظیمات ریشه.
+ */
+
+function menu_ensure_user(int $userId, ?array $from): array
+{
+    $row = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$userId]);
+    if ($row) {
+        return $row;
+    }
+    $now = time();
+    $uname = null;
+    if (!empty($from['username']) && H::validUsername((string) $from['username'])) {
+        $taken = Db::one("SELECT id FROM {p}users WHERE username = ? LIMIT 1", [$from['username']]);
+        if (!$taken) {
+            $uname = (string) $from['username'];
+        }
+    }
+    $display = trim((string) (($from['first_name'] ?? '') . ' ' . ($from['last_name'] ?? '')));
+    Db::run(
+        "INSERT INTO {p}users (id, uid, username, display_name, is_admin, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [$userId, H::uid8(), $uname, mb_substr($display, 0, 64), H::isAdmin($userId) ? 1 : 0, $now, $now]
+    );
+    $row = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$userId]);
+    // لینک اصلی
+    $slug = H::randomSlug(8);
+    Db::run(
+        "INSERT IGNORE INTO {p}links (user_id, slug, is_primary, created_at) VALUES (?, ?, 1, ?)",
+        [$userId, $slug, $now]
+    );
+    return $row ?: ['id' => $userId, 'uid' => H::uid8(), 'lang' => 'fa'];
+}
+
+function menu_send_main(int $chatId, array $user): void
+{
+    $bot = H::$cfg['bot']['username'] ?? '';
+    $text = '✨ ' . UI::t('bot_name', $user) . "\n\n" . UI::profile($user) . "\n\n" . UI::t('welcome', $user);
+    Telegram::send($chatId, $text, [
+        'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
+    ]);
+    if ($bot !== '') {
+        $links = Db::all("SELECT * FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC LIMIT 5", [(int) $user['id']]);
+        foreach ($links as $l) {
+            if ((int) $l['is_primary'] === 1) {
+                Telegram::send($chatId, UI::linkLine($l, $bot));
+            }
+        }
+    }
+}
+
+function menu_handle_start(array $user, string $payload): void
+{
+    $chatId = (int) $user['id'];
+    // حالت خواب
+    $sleep = sleep_check_user((int) $user['id']);
+    if ($sleep) {
+        Telegram::send($chatId, $sleep);
+        return;
+    }
+    if ($payload !== '') {
+        if (H::validSlug($payload)) {
+            msg_handle_incoming_link($user, $payload);
+            return;
+        }
+        if (strpos($payload, 'connect_') === 0) {
+            $target = substr($payload, 8);
+            conn_handle_target($user, $target);
+            return;
+        }
+    }
+    menu_send_main($chatId, $user);
+}
+
+function menu_handle_text(array $user, string $text): bool
+{
+    $t = trim($text);
+    if ($t === UI::t('menu_link', $user)) {
+        menu_send_link($user);
+        return true;
+    }
+    if ($t === UI::t('menu_whisper', $user)) {
+        whisper_start($user);
+        return true;
+    }
+    if ($t === UI::t('menu_special', $user)) {
+        conn_start($user);
+        return true;
+    }
+    if ($t === UI::t('menu_chats', $user)) {
+        chats_list($user);
+        return true;
+    }
+    if ($t === UI::t('menu_settings', $user)) {
+        settings_open($user);
+        return true;
+    }
+    if ($t === UI::t('menu_shortcuts', $user)) {
+        shortcuts_show($user);
+        return true;
+    }
+    if ($t === '🛡 پنل مدیریت' && H::isAdmin((int) $user['id'])) {
+        admin_panel($user);
+        return true;
+    }
+    if ($t === UI::t('back', $user)) {
+        Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [(int) $user['id']]);
+        menu_send_main((int) $user['id'], $user);
+        return true;
+    }
+    return false;
+}
+
+function menu_send_link(array $user): void
+{
+    $bot = (string) (H::$cfg['bot']['username'] ?? '');
+    $links = Db::all("SELECT * FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC", [(int) $user['id']]);
+    if (!$links) {
+        $now = time();
+        $slug = H::randomSlug(8);
+        Db::run("INSERT INTO {p}links (user_id, slug, is_primary, created_at) VALUES (?, ?, 1, ?)", [(int) $user['id'], $slug, $now]);
+        $links = Db::all("SELECT * FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC", [(int) $user['id']]);
+    }
+    $chatId = (int) $user['id'];
+    $kbRows = [];
+    foreach ($links as $l) {
+        $kbRows[] = [[
+            'text' => (string) ($l['title'] ?: $l['slug']),
+            'callback_data' => 'cb:link:open:' . (int) $l['id'],
+        ]];
+    }
+    $kbRows[] = [['text' => UI::t('add_link', $user), 'callback_data' => 'cb:link:new']];
+    Telegram::send($chatId, '🔗 لینک‌های ناشناس تو:', [
+        'reply_markup' => json_encode(['inline_keyboard' => $kbRows], JSON_UNESCAPED_UNICODE),
+    ]);
+    foreach ($links as $l) {
+        Telegram::send($chatId, UI::linkLine($l, $bot));
+    }
+}
+
+function settings_open(array $user): void
+{
+    $chatId = (int) $user['id'];
+    Telegram::send($chatId, UI::t('settings_title', $user), [
+        'reply_markup' => json_encode(UI::settings($user), JSON_UNESCAPED_UNICODE),
+    ]);
+}
+
+function settings_close(array $user): void
+{
+    $chatId = (int) $user['id'];
+    Telegram::send($chatId, '✅ ' . UI::t('done', $user), [
+        'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
+    ]);
+}
+
+function shortcuts_show(array $user): void
+{
+    $chatId = (int) $user['id'];
+    $text = UI::t('shortcuts_title', $user) . "\n" . UI::t('shortcuts_hint', $user) . "\n\n";
+    $text .= "• @Argneshin\n• https://t.me/DevParsi";
+    Telegram::send($chatId, $text);
+}
+
+function conn_start(array $user): void
+{
+    $chatId = (int) $user['id'];
+    Db::run("UPDATE {p}users SET state = 'connect_target', state_data = NULL WHERE id = ?", [$chatId]);
+    Telegram::send($chatId, UI::t('connect_prompt', $user), [
+        'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
+    ]);
+}
+
+function conn_handle_target(array $user, string $target): void
+{
+    $chatId = (int) $user['id'];
+    $target = trim($target);
+    $other = null;
+    if (preg_match('/^\d+$/', $target)) {
+        $other = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [(int) $target]);
+    } else {
+        $t = ltrim($target, '@');
+        $other = Db::one("SELECT * FROM {p}users WHERE username = ? LIMIT 1", [$t]);
+    }
+    if (!$other || (int) $other['id'] === $chatId) {
+        Telegram::send($chatId, UI::t('not_found', $user));
+        return;
+    }
+    $slug = H::randomSlug(6);
+    $now  = time();
+    $linkId = Db::insert(
+        "INSERT INTO {p}links (user_id, slug, title, created_at) VALUES (?, ?, ?, ?)",
+        [(int) $other['id'], $slug, 'connect', $now]
+    );
+    $bot = (string) (H::$cfg['bot']['username'] ?? '');
+    $url = 'https://t.me/' . $bot . '?start=' . $slug;
+    Db::run("UPDATE {p}links SET title = ? WHERE id = ?", ['connect-' . $chatId, $linkId]);
+    Telegram::send($chatId, "🔗 لینک اتصال:\n" . $url);
+}
+
+function whisper_start(array $user): void
+{
+    $chatId = (int) $user['id'];
+    if (!H::rateLimit('whisper:' . $chatId, (int) (H::$cfg['limits']['whisper_per_hour'] ?? 20), 3600)) {
+        Telegram::send($chatId, UI::t('spam_wait', $user));
+        return;
+    }
+    Db::run("UPDATE {p}users SET state = 'whisper_text', state_data = NULL WHERE id = ?", [$chatId]);
+    Telegram::send($chatId, UI::t('whisper_prompt', $user), [
+        'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
+    ]);
+}
+
+function whisper_send(array $user, string $text): void
+{
+    $chatId = (int) $user['id'];
+    $text = trim($text);
+    if ($text === '' || mb_strlen($text) > (int) (H::$cfg['limits']['message_max_len'] ?? 4000)) {
+        Telegram::send($chatId, UI::t('invalid', $user));
+        return;
+    }
+    // انتخاب تصادفی یک کاربر دیگر
+    $other = Db::one(
+        "SELECT * FROM {p}users WHERE id <> ? ORDER BY RAND() LIMIT 1",
+        [$chatId]
+    );
+    if (!$other) {
+        Telegram::send($chatId, UI::t('not_found', $user));
+        return;
+    }
+    $msgId = Db::insert(
+        "INSERT INTO {p}messages (from_id, to_id, body, created_at) VALUES (?, ?, ?, ?)",
+        [$chatId, (int) $other['id'], $text, time()]
+    );
+    $bot = (string) (H::$cfg['bot']['username'] ?? '');
+    $kb = UI::messageActions($msgId, $other);
+    $body = "📥 <b>نجوا</b>\n\n" . H::e($text);
+    Telegram::send((int) $other['id'], $body, [
+        'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+    ]);
+    H::log($chatId, 'whisper', ['to' => (int) $other['id']]);
+    Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
+    Telegram::send($chatId, UI::t('whisper_sent', $user), [
+        'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
+    ]);
+}
+
+function sleep_check_user(int $userId): ?string
+{
+    $u = Db::one("SELECT sleep_until FROM {p}users WHERE id = ? LIMIT 1", [$userId]);
+    if ($u && !empty($u['sleep_until']) && (int) $u['sleep_until'] > time()) {
+        return '🌙 حالت خواب فعال است.';
+    }
+    return null;
+}
+
+function sleep_check_link(array $link): ?string
+{
+    if ((int) $link['sleep_on'] !== 1) {
+        return null;
+    }
+    $now = date('H:i');
+    $from = (string) ($link['sleep_from'] ?? '');
+    $to   = (string) ($link['sleep_to'] ?? '');
+    $inRange = true;
+    if ($from !== '' && $to !== '') {
+        if ($from < $to) {
+            $inRange = ($now >= $from && $now <= $to);
+        } else {
+            $inRange = ($now >= $from || $now <= $to);
+        }
+    }
+    if ($inRange) {
+        $text = (string) ($link['sleep_text'] ?? '');
+        if ($text === '') {
+            $text = '🌙 این لینک در حالت خواب است.';
+        }
+        return $text;
+    }
+    return null;
+}
+
+function msg_handle_incoming_link(array $user, string $slug): void
+{
+    $chatId = (int) $user['id'];
+    $link = Db::one("SELECT * FROM {p}links WHERE slug = ? LIMIT 1", [$slug]);
+    if (!$link) {
+        Telegram::send($chatId, UI::t('not_found', $user));
+        return;
+    }
+    $owner = (int) $link['user_id'];
+    if ($owner === $chatId) {
+        Telegram::send($chatId, 'این لینک متعلق به توست.');
+        return;
+    }
+    // بلاک
+    $blk = Db::one("SELECT id FROM {p}blocks WHERE user_id = ? AND blocked_id = ? LIMIT 1", [$owner, $chatId]);
+    if ($blk) {
+        Telegram::send($chatId, '⛔️ بلاک شده‌ای.');
+        return;
+    }
+    // خواب
+    $sleep = sleep_check_link($link);
+    if ($sleep) {
+        Telegram::send($chatId, $sleep);
+        return;
+    }
+    // فرستنده: ذخیره state برای ارسال
+    Db::run(
+        "UPDATE {p}users SET state = ?, state_data = ? WHERE id = ?",
+        ['send_to_link', (string) $link['id'], $chatId]
+    );
+    $welcome = (int) $link['welcome_on'] === 1 ? (string) ($link['welcome_text'] ?? '') : '';
+    if ($welcome === '') {
+        $welcome = "سلام 👋\nپیامت را بنویس. ناشناس به دست صاحب لینک می‌رسد.";
+    }
+    $kb = ['keyboard' => [[['text' => UI::t('back', $user)]]], 'resize_keyboard' => true];
+    Telegram::send($chatId, $welcome, [
+        'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+    ]);
+}
+
+function msg_deliver(array $link, array $sender, string $text, array $media = []): int
+{
+    $owner = (int) $link['user_id'];
+    $linkId = (int) $link['id'];
+    $senderId = (int) $sender['id'];
+    // فیلتر پیشرفته
+    if ((int) $link['filter_on'] === 1) {
+        $words = explode(',', (string) H::setting('filter_words', ''));
+        foreach ($words as $w) {
+            $w = trim($w);
+            if ($w !== '' && mb_stripos($text, $w) !== false) {
+                Telegram::send($senderId, '🚫 پیام فیلتر شد.');
+                return 0;
+            }
+        }
+    }
+    // ضد اسپم
+    if ((int) $link['spam_on'] === 1) {
+        $hash = hash('sha256', mb_strtolower(trim($text)));
+        $window = (int) (H::$cfg['limits']['spam_window'] ?? 300);
+        $count = (int) Db::value(
+            "SELECT COUNT(*) FROM {p}spam WHERE user_id = ? AND hash = ? AND created_at > ?",
+            [$senderId, $hash, time() - $window]
+        );
+        if ($count >= (int) (H::$cfg['limits']['spam_count'] ?? 5)) {
+            $until = time() + (int) (H::$cfg['limits']['spam_block_minutes'] ?? 30) * 60;
+            Db::run("UPDATE {p}users SET is_banned = 1, ban_until = ? WHERE id = ?", [$until, $senderId]);
+            Telegram::send($senderId, '⛔️ به دلیل ارسال پیام تکراری موقتا بلاک شدی.');
+            return 0;
+        }
+        Db::run("INSERT INTO {p}spam (user_id, hash, created_at) VALUES (?, ?, ?)", [$senderId, $hash, time()]);
+    }
+    $msgId = Db::insert(
+        "INSERT INTO {p}messages (link_id, from_id, to_id, body, media, media_type, media_file_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            $linkId, $senderId, $owner,
+            $text,
+            $media ? json_encode($media, JSON_UNESCAPED_UNICODE) : null,
+            $media['type'] ?? null,
+            $media['file_id'] ?? null,
+            time(),
+        ]
+    );
+    // ارسال به صاحب
+    $source = (int) $link['seen_tick'] === 1 ? ' (شناسه: ' . $msgId . ')' : '';
+    $body = "💬 <b>پیام جدید</b>" . $source . "\n\n" . H::e($text);
+    $safe = (int) $link['safe_mode'] === 1;
+    $extra = [
+        'reply_markup' => json_encode(UI::messageActions($msgId, ['id' => $owner, 'lang' => 'fa']), JSON_UNESCAPED_UNICODE),
+    ];
+    if ($safe) {
+        $extra['protect_content'] = true;
+    }
+    $sent = Telegram::send($owner, $body, $extra);
+    if ($sent <= 0) {
+        // fallback بدون markup
+        Telegram::send($owner, $body);
+    }
+    // کانال‌های متصل
+    $channels = Db::all("SELECT * FROM {p}channels WHERE user_id = ?", [$owner]);
+    foreach ($channels as $ch) {
+        Telegram::send((int) $ch['chat_id'], "💬 پیام جدید برای " . H::e((string) $link['slug']) . "\n\n" . H::e($text), ['protect_content' => $safe]);
+    }
+    H::log($senderId, 'message_sent', ['link' => $linkId, 'to' => $owner, 'msg' => $msgId]);
+    return $msgId;
+}
+
+function chats_list(array $user): void
+{
+    $chatId = (int) $user['id'];
+    $rows = Db::all(
+        "SELECT m.*, u.display_name, u.username, u.uid
+         FROM {p}messages m
+         LEFT JOIN {p}users u ON u.id = m.from_id
+         WHERE m.to_id = ? OR m.from_id = ?
+         ORDER BY m.id DESC LIMIT 30",
+        [$chatId, $chatId]
+    );
+    if (!$rows) {
+        Telegram::send($chatId, UI::t('chats_empty', $user));
+        return;
+    }
+    $seen = [];
+    $lines = ["💬 گفتگوهای اخیر:"];
+    foreach ($rows as $r) {
+        $other = (int) $r['from_id'] === $chatId ? (int) $r['to_id'] : (int) $r['from_id'];
+        if (isset($seen[$other])) {
+            continue;
+        }
+        $seen[$other] = true;
+        $name = $r['display_name'] ?: ($r['username'] ?: $r['uid']);
+        $lines[] = "• " . H::e((string) $name) . " — " . mb_substr((string) $r['body'], 0, 40);
+    }
+    Telegram::send($chatId, implode("\n", $lines));
+}
+
+function msg_reply(array $user, int $msgId, string $text): void
+{
+    $chatId = (int) $user['id'];
+    $msg = Db::one("SELECT * FROM {p}messages WHERE id = ? LIMIT 1", [$msgId]);
+    if (!$msg) {
+        Telegram::send($chatId, UI::t('not_found', $user));
+        return;
+    }
+    if ((int) $msg['to_id'] !== $chatId) {
+        Telegram::send($chatId, UI::t('admin_only', $user));
+        return;
+    }
+    $text = trim($text);
+    if ($text === '') {
+        Telegram::send($chatId, UI::t('invalid', $user));
+        return;
+    }
+    $from = (int) $msg['from_id'];
+    $newId = Db::insert(
+        "INSERT INTO {p}messages (from_id, to_id, body, reply_to, created_at) VALUES (?, ?, ?, ?, ?)",
+        [$chatId, $from, $text, $msgId, time()]
+    );
+    Db::run("UPDATE {p}messages SET seen = 1 WHERE id = ?", [$msgId]);
+    $kb = UI::messageActions($newId, ['id' => $from, 'lang' => 'fa'], true);
+    Telegram::send($from, "↩️ <b>پاسخ</b>\n\n" . H::e($text), [
+        'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+    ]);
+    Telegram::send($chatId, UI::t('saved', $user));
+}
+
+function msg_react(array $user, int $msgId, string $emoji): void
+{
+    $chatId = (int) $user['id'];
+    $msg = Db::one("SELECT * FROM {p}messages WHERE id = ? LIMIT 1", [$msgId]);
+    if (!$msg) {
+        Telegram::answer('', UI::t('not_found', $user), true);
+        return;
+    }
+    $allowed = ['👍', '👎', '❤️', '😂', '😮', '😢', '🔥', '🎉'];
+    if (!in_array($emoji, $allowed, true)) {
+        Telegram::answer('', UI::t('invalid', $user), true);
+        return;
+    }
+    Db::run("UPDATE {p}messages SET reaction = ? WHERE id = ?", [$emoji, $msgId]);
+    // ارسال ری‌اکشن به هر دو طرف
+    $from = (int) $msg['from_id'];
+    $to   = (int) $msg['to_id'];
+    foreach ([$from, $to] as $uid) {
+        Telegram::send($uid, "🔔 ری‌اکشن " . $emoji . " روی پیام #" . $msgId);
+    }
+    Telegram::answer('', $emoji);
+}
+
+function msg_block(array $user, int $msgId): void
+{
+    $chatId = (int) $user['id'];
+    $msg = Db::one("SELECT * FROM {p}messages WHERE id = ? LIMIT 1", [$msgId]);
+    if (!$msg || (int) $msg['to_id'] !== $chatId) {
+        Telegram::send($chatId, UI::t('admin_only', $user));
+        return;
+    }
+    $other = (int) $msg['from_id'];
+    Db::run("INSERT IGNORE INTO {p}blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)", [$chatId, $other, time()]);
+    Telegram::send($chatId, UI::t('blocked', $user));
+    H::log($chatId, 'block', ['blocked' => $other]);
+}
+
+function msg_report(array $user, int $msgId, ?string $reason = null): void
+{
+    $chatId = (int) $user['id'];
+    $msg = Db::one("SELECT * FROM {p}messages WHERE id = ? LIMIT 1", [$msgId]);
+    if (!$msg) {
+        Telegram::send($chatId, UI::t('not_found', $user));
+        return;
+    }
+    if ($reason === null) {
+        Db::run("UPDATE {p}users SET state = ?, state_data = ? WHERE id = ?", ['report_reason', (string) $msgId, $chatId]);
+        Telegram::send($chatId, UI::t('report_prompt', $user), [
+            'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
+        ]);
+        return;
+    }
+    $reason = trim($reason);
+    if ($reason === '') {
+        Telegram::send($chatId, UI::t('invalid', $user));
+        return;
+    }
+    Db::insert(
+        "INSERT INTO {p}reports (reporter_id, message_id, reason, created_at) VALUES (?, ?, ?, ?)",
+        [$chatId, $msgId, mb_substr($reason, 0, 255), time()]
+    );
+    $admins = H::$cfg['admin']['ids'] ?? [];
+    foreach ($admins as $aid) {
+        Telegram::send((int) $aid, "🚩 گزارش جدید\nپیام #" . $msgId . "\nدلیل: " . H::e($reason));
+    }
+    Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
+    Telegram::send($chatId, UI::t('reported', $user), [
+        'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
+    ]);
+    H::log($chatId, 'report', ['msg' => $msgId]);
+}
+
+function msg_resend(array $user, int $msgId): void
+{
+    $chatId = (int) $user['id'];
+    $msg = Db::one("SELECT * FROM {p}messages WHERE id = ? LIMIT 1", [$msgId]);
+    if (!$msg || (int) $msg['to_id'] !== $chatId) {
+        Telegram::send($chatId, UI::t('admin_only', $user));
+        return;
+    }
+    $cooldown = (int) (H::$cfg['limits']['resend_cooldown'] ?? 30);
+    $last = (int) Db::value("SELECT created_at FROM {p}messages WHERE reply_to = ? ORDER BY id DESC LIMIT 1", [$msgId]);
+    if ($last && time() - $last < $cooldown) {
+        Telegram::send($chatId, UI::t('spam_wait', $user));
+        return;
+    }
+    // ارسال دوباره به فرستنده اصلی
+    $from = (int) $msg['from_id'];
+    Telegram::send($from, "🔄 <b>پیام دوباره</b>\n\n" . H::e((string) $msg['body']));
+    H::log($chatId, 'resend', ['msg' => $msgId]);
+    Telegram::send($chatId, UI::t('done', $user));
+}
