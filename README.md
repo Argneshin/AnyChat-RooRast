@@ -10,10 +10,21 @@
 
 ---
 
+## مستندات
+
+| فایل | زبان | کار |
+|---|---|---|
+| [docs/README.fa.md](docs/README.fa.md) | فارسی | مستندات کامل نصب، پنل، پرداخت و عیب‌یابی |
+| [docs/README.en.md](docs/README.en.md) | English | Full install, panel, payment and troubleshooting guide |
+| [AGENTS.fa.md](AGENTS.fa.md) | فارسی | راهنمای ایجنت کدنویس: قوانین، تست، چک‌لیست |
+| [AGENTS.en.md](AGENTS.en.md) | English | Coding agent guide: rules, tests, checklist |
+
+---
+
 ## ۱. پیش‌نیازها
 
-- PHP نسخه ۷.۴ یا بالاتر
-- افزونه‌های PHP: `mysqli` و `curl`
+- PHP نسخه ۸.۰ یا بالاتر (پیشنهاد: ۸.۲ یا ۸.۳)
+- افزونه‌های PHP: `mysqli`، `curl`، `json`، `mbstring`
 - MySQL یا MariaDB
 - دامنه با SSL (HTTPS). تلگرام وبهوک بدون HTTPS را قبول نمی‌کند.
 - دسترسی به کرون (cron)

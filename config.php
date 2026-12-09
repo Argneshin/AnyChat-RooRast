@@ -15,7 +15,7 @@ ini_set('log_errors', '1');
 define('API_KEY', 'Token'); // توکن ربات
 define('API_URL', 'https://api.telegram.org/bot' . API_KEY . '/');
 //========================== // config // ==============================
-$admin    = "Admin"; // آیدی عددی ادمین ها
+$admin    = "Admin"; // آیدی عددی ادمین اصلی (فقط عدد، بدون @)
 
 $channel  = "Chnl"; // آیدی کانال بدون @
 $usernamebot  = "Bot"; // آیدی ربات
@@ -40,8 +40,14 @@ $start_token = "7"; // از ۷ حرف به بعد مجانیه
 $dbuser = "Db"; // یوزر دیتابیس
 $dbpass = "Db"; // رمز دیتابیس
 $dbname = "Db"; // نام دیتابیس
-$connect = new mysqli('localhost', $dbuser, $dbpass, $dbname);
-$connect->query("SET NAMES 'utf8'");
+$connect = @new mysqli('localhost', $dbuser, $dbpass, $dbname);
+if ($connect->connect_error) {
+    error_log('DB connect error: ' . $connect->connect_error);
+    if (PHP_SAPI !== 'cli') {
+        http_response_code(500);
+    }
+    exit('Database connection error.');
+}
 $connect->set_charset('utf8mb4');
 /*
 به نام خداوند یکتا

@@ -8,7 +8,7 @@
 https://t.me/DevParsi [سازنده]
 https://t.me/Argneshin [تیم]
 */
-include '../config.php';
+include __DIR__ . '/../config.php';
 //======================// دسترسی امن //======================//
 if (!isset($_GET['key']) || !hash_equals((string) $installKey, (string) $_GET['key'])) {
   http_response_code(403);
@@ -71,8 +71,7 @@ mysqli_multi_query($connect, "CREATE TABLE `channels` (
 #-- Admins --#
 mysqli_multi_query($connect, "CREATE TABLE `admin` (
   `admin` bigint(40) PRIMARY KEY
-  ) default charset = utf8mb4;
-  INSERT INTO `admin` (`admin`) VALUES ('$admin')");
+  ) default charset = utf8mb4;");
 #-- Block List --#
 mysqli_multi_query($connect, "CREATE TABLE `block` (
   `id` BIGINT(32) NOT NULL
@@ -130,6 +129,10 @@ mysqli_multi_query($connect, "CREATE TABLE `payment_events` (
 //======================// ستون‌های جدید برای نصب‌های قبلی //======================//
 while (mysqli_more_results($connect) && mysqli_next_result($connect)) {
 }
+// ادمین اصلی فقط وقتی ثبت می‌شود که آیدی عددی معتبر باشد.
+if (preg_match('/^\d{5,20}$/', (string) $admin)) {
+  mysqli_query($connect, "INSERT IGNORE INTO `admin` (`admin`) VALUES ('" . (int) $admin . "')");
+}
 function addColumnIfMissing($connect, $table, $column, $definition)
 {
   $res = mysqli_query($connect, "SHOW COLUMNS FROM `$table` LIKE '$column'");
@@ -139,10 +142,6 @@ function addColumnIfMissing($connect, $table, $column, $definition)
 }
 addColumnIfMissing($connect, 'user', 'step2', 'TEXT DEFAULT NULL');
 addColumnIfMissing($connect, 'settings', 'addfunslog', 'TEXT DEFAULT NULL');
-//========================== // Check connection // ==============================
-if ($connect->connect_error) {
-  die("خطا در ارتصال به خاطره :" . $connect->connect_error);
-}
 echo "دیتابیس متصل و نصب شد .";
 /*
 به نام خداوند یکتا

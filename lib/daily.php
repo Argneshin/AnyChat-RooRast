@@ -15,10 +15,13 @@ if (PHP_SAPI !== 'cli') {
 }
 //======================// START //======================//
 include __DIR__ . '/../config.php';
-$admin_id = $admin; // آیدی عددی ادمین از config.php
+$admin_id = preg_match('/^\d{5,20}$/', (string) $admin) ? (int) $admin : 0; // آیدی عددی ادمین از config.php
 include_once __DIR__ . '/../bot.php';
 //=======================//  //=======================//
 $send = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `sendall` LIMIT 1"));
+if (!$send) {
+  $send = ['step' => 'none', 'admin' => null, 'messageid' => null, 'text' => '', 'chat' => '', 'sended' => 0];
+}
 //=======================// Function //=======================//
 function Takhmin2($fil)
 {
@@ -32,7 +35,7 @@ function Takhmin2($fil)
 //======================// send //======================//
 if ($send['step'] == 'send') {
   $alluser = mysqli_num_rows(mysqli_query($connect, "select id from `user`"));
-  $users = mysqli_query($connect, "SELECT id FROM `user` LIMIT 100 OFFSET {$send['sended']}");
+  $users = mysqli_query($connect, "SELECT id FROM `user` LIMIT 100 OFFSET " . (int) $send['sended']);
   $sent_now = 0;
   if (empty($send['chat'])) {
     while ($row = mysqli_fetch_assoc($users)) {
@@ -69,7 +72,7 @@ if ($send['step'] == 'send') {
   ]);
 
   if ($send['sended'] + 100 >= $alluser) {
-    bot('sendMessage', [
+    if ($admin_id > 0) bot('sendMessage', [
       'chat_id' => $admin_id,
       'text' => "✅ عملیات همگانی پایان یافت !",
       'parse_mode' => "HTML",
@@ -89,7 +92,7 @@ if ($send['step'] == 'send') {
 //======================// forward //======================//
 if ($send['step'] == 'forward') {
   $alluser = mysqli_num_rows(mysqli_query($connect, "select id from `user`"));
-  $users = mysqli_query($connect, "SELECT id FROM `user` LIMIT 100 OFFSET {$send['sended']}");
+  $users = mysqli_query($connect, "SELECT id FROM `user` LIMIT 100 OFFSET " . (int) $send['sended']);
   $sent_now = 0;
   while ($row = mysqli_fetch_assoc($users)) {
     bot('ForwardMessage', [
@@ -115,7 +118,7 @@ if ($send['step'] == 'forward') {
     ])
   ]);
   if ($send['sended'] + 100 >= $alluser) {
-    bot('sendMessage', [
+    if ($admin_id > 0) bot('sendMessage', [
       'chat_id' => $admin_id,
       'text' => "✅ عملیات همگانی پایان یافت !",
       'parse_mode' => "HTML",

@@ -9,8 +9,8 @@ https://t.me/DevParsi [سازنده]
 https://t.me/Argneshin [تیم]
 */
 ob_start();
-include '../config.php';
-include 'gateway.php';
+include __DIR__ . '/../config.php';
+include __DIR__ . '/gateway.php';
 
 $now = time();
 $raw = file_get_contents('php://input');
@@ -55,7 +55,8 @@ try {
             if ($event === 'invoice.confirmed' || $event === 'invoice.completed') {
                 $sent = (int) round((float) ($evt['total_toman'] ?? 0));
                 $stored = (int) round((float) $pay['total_toman']);
-                if ($sent === $stored) {
+                // اگر مبلغ ذخیره نشده بود، مبلغ فاکتور را قبول می‌کنیم.
+                if ($stored === 0 || $sent === $stored) {
                     gw_mark_paid($connect, $pay);
                 }
             } elseif ($event === 'invoice.rejected' || $event === 'invoice.expired' || $event === 'invoice.cancelled') {

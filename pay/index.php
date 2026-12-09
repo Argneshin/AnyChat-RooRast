@@ -9,8 +9,8 @@ https://t.me/DevParsi [سازنده]
 https://t.me/Argneshin [تیم]
 */
 ob_start();
-include '../config.php';
-include 'gateway.php';
+include __DIR__ . '/../config.php';
+include __DIR__ . '/gateway.php';
 
 $gw = gw_row($connect);
 if (!gw_ready($gw)) {
@@ -66,7 +66,7 @@ if ($res['code'] !== 200 || empty($res['json']['success']) || empty($data['payme
 }
 
 $token = $connect->real_escape_string((string) $data['invoice_token']);
-$total = $connect->real_escape_string((string) $data['total_toman']);
+$total = $connect->real_escape_string((string) ($data['total_toman'] ?? $Amount));
 $connect->query("UPDATE `payments` SET `token` = '$token', `total_toman` = '$total', `updated_at` = '$now' WHERE `id` = '$pay_id' LIMIT 1");
 
 header("Location: " . $data['payment_url'], true, 303);

@@ -86,9 +86,13 @@ if (!is_array($user)) {
     $user = ['id' => null, 'amount' => 0, 'step' => 'none', 'link' => null, 'silent' => 'false', 'copy' => 'false'];
 }
 $creator = $admin;
-$admin = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `admin` WHERE `admin` = '$from_id' LIMIT 1"));
+$admin = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `admin` WHERE `admin` = '" . (int) $from_id . "' LIMIT 1"));
 if (!$admin) {
     $admin = ['admin' => -1];
+}
+// سازنده همیشه دسترسی ادمین دارد، حتی اگر از جدول admin حذف شود.
+if ((string) $from_id !== '' && (string) $from_id === (string) $creator) {
+    $admin = ['admin' => $from_id];
 }
 $settings = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `settings` LIMIT 1"));
 if (!$settings) {
@@ -100,6 +104,14 @@ if (!$gateway) {
 }
 date_default_timezone_set('Asia/Tehran');
 $timestamp = time();
+// اگر کاربر در دیتابیس نیست، همین حالا ثبت شود تا تغییر step همیشه ذخیره شود.
+if ($from_id > 0 && empty($user['id'])) {
+    $connect->query("INSERT IGNORE INTO `user` (`id` , `create_at` , `update_at`) VALUES ('" . (int) $from_id . "' , '$timestamp' , '$timestamp')");
+    $fresh_user = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `user` WHERE `id` = '" . (int) $from_id . "' LIMIT 1"));
+    if (is_array($fresh_user)) {
+        $user = $fresh_user;
+    }
+}
 $time = date('H:i');
 $date = gregorian_to_jalali(date('Y'), date('m'), date('d'), '/');
 $ToDay = jdate('l');
@@ -183,16 +195,13 @@ function user_link($prefix)
 }
 function getChatstats($chat_id, $token)
 {
-    $url = 'https://api.telegram.org/bot' . $token . '/getChatAdministrators?chat_id=' . $chat_id;
-    $result = file_get_contents($url);
-    $result = json_decode($result);
-    $result = $result->ok;
-    return $result;
+    $res = bot('getChatAdministrators', ['chat_id' => $chat_id]);
+    return (is_object($res) && !empty($res->ok));
 }
 function get_status($get_status)
 {
     global $settings;
-    $get_status = $settings[$get_status];
+    $get_status = $settings[$get_status] ?? '';
     if ($get_status == "on") {
         return "🟢";
     } elseif ($get_status == "off") {
@@ -214,6 +223,7 @@ function is_join($id)
     global $botname;
     global $connect;
 
+    $ar = [];
     $chs = mysqli_query($connect, "SELECT idoruser FROM channels");
     $fil = mysqli_num_rows($chs);
     while ($row = mysqli_fetch_assoc($chs)) {
@@ -228,7 +238,7 @@ function is_join($id)
 
         $in_ch = array();
         $type = bot("getChatMember", ["chat_id" => "$ch_id", "user_id" => $id]);
-        $type = (is_object($type)) ? $type->result->status : $type['result']['status'];
+        $type = (is_object($type) && isset($type->result->status)) ? $type->result->status : ((is_array($type) && isset($type['result']['status'])) ? $type['result']['status'] : '');
         if ($type == 'creator' || $type == 'administrator' || $type == 'member') {
             $in_ch[$ch_id] = $type;
         } else {
@@ -241,7 +251,7 @@ function is_join($id)
                 $ch_id = $ch['idoruser'];
 
                 $ch_info = bot("getChat", ["chat_id" => "$ch_id"]);
-                $ch_name = (is_object($ch_info)) ? $ch_info->result->title : $ch_info['result']['title'];
+                $ch_name = (is_object($ch_info) && isset($ch_info->result->title)) ? $ch_info->result->title : $ch_id;
                 $keyboard[] = array(array('text' => $ch_name, 'url' => $link));
             }
             $keyboard[] = array(array('text' => '✅ تایید عضویت', 'callback_data' => 'join'));
@@ -254,9 +264,11 @@ function is_join($id)
             bot('sendmessage', [
                 'chat_id' => $id,
                 'text' => "$text",
-                'parse_mode' => 'MarkDown',
+                'parse_mode' => 'Markdown',
                 'reply_markup' => json_encode(array('inline_keyboard' => $keyboard))
             ]);
+            // فقط یک پیام عضویت برای هر کاربر.
+            break;
         }
     }
 }
@@ -270,17 +282,18 @@ function check_join($id)
     if ($fil == 0) {
         return true;
     }
-    for ($i = 0; $i < $fil; $i++) {
-        $okk = mysqli_fetch_assoc($chs)['idoruser'];
-        $ch = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM channels WHERE idoruser = '$okk' LIMIT 1"));
-        $link = $ch['link'];
-        $ch_id = $ch['idoruser'];
-
-        $type = bot("getChatMember", ["chat_id" => "$ch_id", "user_id" => $id]);
-        $type = (is_object($type)) ? $type->result->status : $type['result']['status'];
-        if ($type == 'creator' || $type ==  'administrator' || $type ==  'member') {
-            $in_ch[$ch_id] = $type;
-        } else {
+    while ($row = mysqli_fetch_assoc($chs)) {
+        $ch_id = (string) ($row['idoruser'] ?? '');
+        if ($ch_id === '') {
+            continue;
+        }
+        $res = bot("getChatMember", ["chat_id" => $ch_id, "user_id" => $id]);
+        // اگر تلگرام پاسخ نداد، کاربر را بیرون نمی‌گذاریم.
+        if (!is_object($res) || empty($res->ok)) {
+            continue;
+        }
+        $type = (string) ($res->result->status ?? '');
+        if ($type !== 'creator' && $type !== 'administrator' && $type !== 'member') {
             return false;
         }
     }
@@ -494,7 +507,7 @@ if ($data == "support") {
         'message_id' => $message_id,
         'text' => "👮🏻 همکاران ما در خدمت شما هستن
 
-📨 جهت ارتباط به صورت مستقیم 👈🏻 @$support ",
+📨 جهت ارتباط به صورت مستقیم 👈🏻 @" . ltrim((string) $support, '@') . " ",
     ]);
 }
 
@@ -744,7 +757,10 @@ if (strpos($data, "block|") !== false) {
     $messg_id = esc_int($get_data[2] ?? 0);
     $messg_id2 = esc_int($get_data[3] ?? 0);
 
-    $connect->query("INSERT INTO `block_user` (`from` , `to`) VALUES ('$from_id' , '$user_id')");
+    $already_blocked = mysqli_fetch_assoc(mysqli_query($connect, "SELECT `from` FROM `block_user` WHERE `from` = '$from_id' AND `to` = '$user_id' LIMIT 1"));
+    if (!$already_blocked) {
+        $connect->query("INSERT INTO `block_user` (`from` , `to`) VALUES ('$from_id' , '$user_id')");
+    }
 
     bot('answercallbackquery', [
         'callback_query_id' => $update->callback_query->id,
@@ -1132,7 +1148,7 @@ if (strpos($data, "gw_") === 0) {
 }
 
 if ($data == 'block_list') {
-    $query = "SELECT * FROM `block_user` WHERE `from` = $from_id";
+    $query = "SELECT * FROM `block_user` WHERE `from` = " . (int) $from_id;
     $result = mysqli_query($connect, $query);
     $fil = mysqli_num_rows($result);
     if ($fil > 0) {
@@ -1177,7 +1193,7 @@ if ($data == 'block_list') {
 
 if (strpos($data, "unbl_") !== false) {
     $ok = esc_int(str_replace("unbl_", '', $data));
-    $blockli = mysqli_query($connect, "SELECT * FROM `block_user` WHERE `from` = $from_id");
+    $blockli = mysqli_query($connect, "SELECT * FROM `block_user` WHERE `from` = " . (int) $from_id);
     $fil = mysqli_num_rows($blockli);
     if ($fil == 1) {
         $connect->query("DELETE FROM `block_user` WHERE `from` = '$from_id' AND `to` = '$ok'");
@@ -1195,7 +1211,7 @@ if (strpos($data, "unbl_") !== false) {
         ]);
     } else {
         $connect->query("DELETE FROM `block_user` WHERE `from` = '$from_id' AND `to` = '$ok'");
-        $query = "SELECT * FROM `block_user` WHERE `from` = $from_id";
+        $query = "SELECT * FROM `block_user` WHERE `from` = " . (int) $from_id;
         $result = mysqli_query($connect, $query);
         $fil = mysqli_num_rows($result);
         $counter = 0;
@@ -1456,7 +1472,7 @@ if ($text == "/start" and $tc == 'private') {
 }
 
 //=======================// معرفی روراست و ارگنشین //=======================//
-if (strpos($text, 'روراست') !== false or strpos($text, 'RooRast') !== false) {
+if ($user['step'] == 'none' && (strpos($text, 'روراست') !== false or strpos($text, 'RooRast') !== false)) {
     bot('sendmessage', [
         'chat_id' => $chat_id,
         'text' => "🤖 روراست چیست؟
@@ -1469,7 +1485,7 @@ if (strpos($text, 'روراست') !== false or strpos($text, 'RooRast') !== fals
 💎 روراست یکی از پروژه‌های تیم ارگنشین است.",
     ]);
 }
-if (strpos($text, 'ارگنشین') !== false or strpos($text, 'Argneshin') !== false) {
+if ($user['step'] == 'none' && (strpos($text, 'ارگنشین') !== false or strpos($text, 'Argneshin') !== false)) {
     bot('sendmessage', [
         'chat_id' => $chat_id,
         'text' => "👥 ارگنشین چیست؟
@@ -1637,7 +1653,7 @@ if ($user['step'] == 'connect' && $tc == 'private' && $text != "🔙 بازگش�
     }
 }
 
-if (strpos($user['step'], "send_pm|") !== false && $tc == 'private' && $text != "🔙 بازگشت" && strpos($text, "/start") === false) {
+if (strpos((string) $user['step'], "send_pm|") !== false && $tc == 'private' && $text != "🔙 بازگشت" && strpos($text, "/start") === false) {
     $get_data = explode("|", $user['step']);
     $user_id = esc_int($get_data[1] ?? 0);
     $msg_id = $message_id;
@@ -1702,11 +1718,11 @@ if (strpos($user['step'], "send_pm|") !== false && $tc == 'private' && $text != 
     $connect->query("UPDATE `user` SET `step` = 'none' WHERE `id` = '$from_id' LIMIT 1");
 }
 
-if (strpos($user['step'], "send_answer|") !== false && $tc == 'private' && $text != "🔙 بازگشت" && $text != "/start") {
+if (strpos((string) $user['step'], "send_answer|") !== false && $tc == 'private' && $text != "🔙 بازگشت" && $text != "/start") {
     $get_data = explode("|", $user['step']);
     $msg_id = esc_int($get_data[1] ?? 0);
     $msg_info = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `messages` WHERE `id` = '$msg_id' LIMIT 1"));
-    if (!$msg_info) {
+    if (!$msg_info || (string) $msg_info['to'] !== (string) $from_id) {
         $connect->query("UPDATE `user` SET `step` = 'none' WHERE `id` = '$from_id' LIMIT 1");
         bot('sendmessage', [
             'chat_id' => $chat_id,
@@ -1852,7 +1868,7 @@ if ($text == '👤 مدیریت حساب' and $tc == 'private') {
 
 ✏️ نام شما: $first_name
 💎 آیدی عددی شما: $from_id
-💴 موجودی شما: " . number_format($user['amount']) . "
+💴 موجودی شما: " . number_format((float) $user['amount']) . "
 ⛔️ بلاک لیست شما: $block_list_num",
             'reply_to_message_id' => $message_id,
             'parse_mode' => 'Markdown',
@@ -1899,7 +1915,7 @@ if ($text == '👤 اطلاعات حساب' and $tc == 'private') {
 
 ✏️ نام شما: $first_name
 💎 آیدی عددی شما: $from_id
-💴 موجودی شما: " . number_format($user['amount']) . "
+💴 موجودی شما: " . number_format((float) $user['amount']) . "
 ⛔️ بلاک لیست شما: $block_list_num",
         'reply_to_message_id' => $message_id,
         'parse_mode' => 'Markdown',
@@ -1932,14 +1948,14 @@ if ($user['step'] == 'set_link' && $tc == 'private' && $text != "🔙 بازگش
         if (strlen($text) >= 4) {
             if (strlen($text) > $start_token) {
                 $check_id = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `user` WHERE `link` = '$text' LIMIT 1"));
-                if ($check_id['link'] != true) {
+                if (!$check_id || $check_id['link'] != true) {
                     bot('sendmessage', [
                         'chat_id' => $chat_id,
                         'text' => "✅ شما آیدی $text را با موفقیت دریافت کردید!",
                         'reply_to_message_id' => $message_id,
                         'reply_markup' => $back
                     ]);
-                    $connect->query("UPDATE `user` SET `link` = '$text' WHERE id = '$from_id' LIMIT 1");
+                    $connect->query("UPDATE `user` SET `link` = '$text' , `step` = 'none' WHERE id = '$from_id' LIMIT 1");
                 } elseif ($check_id['link'] == true) {
                     bot('sendmessage', [
                         'chat_id' => $chat_id,
@@ -1950,7 +1966,7 @@ if ($user['step'] == 'set_link' && $tc == 'private' && $text != "🔙 بازگش
                 }
             } elseif (strlen($text) <= $start_token) {
                 $check_id = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `user` WHERE `link` = '$text' LIMIT 1"));
-                if ($check_id['link'] != true) {
+                if (!$check_id || $check_id['link'] != true) {
                     $amount_buy_id = (($start_token - strlen($text)) + 1) * $token_amount;
                     $amount_buy_id_show = number_format($amount_buy_id);
                     if ($user['amount'] >= $amount_buy_id) {
@@ -1960,7 +1976,7 @@ if ($user['step'] == 'set_link' && $tc == 'private' && $text != "🔙 بازگش
                             'reply_to_message_id' => $message_id,
                             'reply_markup' => $back
                         ]);
-                        $connect->query("UPDATE `user` SET `link` = '$text' , `amount` = `amount` - $amount_buy_id WHERE id = '$from_id' LIMIT 1");
+                        $connect->query("UPDATE `user` SET `link` = '$text' , `amount` = `amount` - $amount_buy_id , `step` = 'none' WHERE id = '$from_id' LIMIT 1");
                     } else {
                         bot('sendmessage', [
                             'chat_id' => $chat_id,
@@ -2026,7 +2042,7 @@ if ($user['step'] == 'pay' && $tc == 'private' && $text != "🔙 بازگشت" &
             'reply_markup' => $home
         ]);
         $connect->query("UPDATE `user` SET `step` = 'none' WHERE `id` = '$from_id' LIMIT 1");
-    } elseif ($text >= $hadaddfuns and $text <= $maxaddfuns) {
+    } elseif (is_numeric($text) && (int) $text >= (int) $hadaddfuns && (int) $text <= (int) $maxaddfuns) {
         $ntext = number_format($text);
         bot('sendmessage', [
             'chat_id' => $chat_id,
@@ -2066,7 +2082,7 @@ if ($text == '📚 راهنما و پشتیبانی ☎️' and $tc == 'private'
         'reply_markup' => $help_support
     ]);
 }
-if ($text == '/time' and $tc == 'private') {
+if ($text == '/time' and $tc == 'private' and $admin['admin'] == $from_id) {
     bot('sendmessage', [
         'chat_id' => $chat_id,
         'text' => "$timestamp",
@@ -2074,6 +2090,7 @@ if ($text == '/time' and $tc == 'private') {
 }
 //======// پیام جدید //======//
 if ($text == '/newmsg' and $tc == 'private') {
+    $tg_message_id = $message_id;
     $query = "SELECT * FROM `messages` WHERE `to` = '$from_id' AND `status` = 'unseen' LIMIT 10";
     $result = mysqli_query($connect, $query);
     $newmsg_count = mysqli_num_rows($result);
@@ -2089,13 +2106,16 @@ if ($text == '/newmsg' and $tc == 'private') {
             $message_attachment = $row['attachment'];
             $message_attachment_type = $row['attachment_type'];
             $user_from = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `user` WHERE `id` = '$message_from' LIMIT 1"));
+            if (!$user_from) {
+                $user_from = ['copy' => 'false'];
+            }
 
             if ($message_attachment == null && $message_attachment_type == null) {
 
                 $id = bot('sendmessage', [
                     'chat_id' => $chat_id,
                     'text' => $message_text,
-                    'protect_content' => $user_from['copy'],
+                    'protect_content' => ($user_from['copy'] === 'true'),
                     'reply_to_message_id' => $message_reply_to,
                     'reply_markup' => json_encode([
                         'inline_keyboard' => [
@@ -2120,7 +2140,7 @@ if ($text == '/newmsg' and $tc == 'private') {
                     'chat_id' => $chat_id,
                     "$message_attachment_type" => $message_attachment,
                     'caption' => $message_text,
-                    'protect_content' => $user_from['copy'],
+                    'protect_content' => ($user_from['copy'] === 'true'),
                     'reply_to_message_id' => $message_reply_to,
                     'reply_markup' => json_encode([
                         'inline_keyboard' => [
@@ -2166,6 +2186,8 @@ if ($text == '/newmsg' and $tc == 'private') {
             'parse_mode' => 'markdown',
         ]);
     }
+    // شناسه پیام تلگرام را برمی‌گردانیم تا بقیه بخش‌ها خراب نشوند.
+    $message_id = $tg_message_id;
 }
 
 //===========================// panel admin //===========================//
@@ -2262,24 +2284,22 @@ if ($user['step'] == 'gw_url' && $tc == 'private' && $admin['admin'] == $from_id
 if ($text == '📊 آمار ربات 📊' and $tc == 'private' and $admin['admin'] == $from_id) {
     $alluser = mysqli_num_rows(mysqli_query($connect, "select `id` from `user`"));
     $allblock = mysqli_num_rows(mysqli_query($connect, "select `id` from `block`"));
-    $load = sys_getloadavg();
+    $load = @sys_getloadavg();
+    $load0 = (is_array($load) && isset($load[0])) ? $load[0] : '0';
 
+    $server_ping = '0';
     $serverIP = gethostbyname(gethostname());
     $starttime = microtime(true);
-    $socket = fsockopen($serverIP, 80, $errno, $errstr, 10);
+    $socket = @fsockopen($serverIP, 80, $errno, $errstr, 3);
     $stoptime  = microtime(true);
-    $status    = 0;
-    if (!$socket) {
-        $status = -1;
-    } else {
+    if ($socket) {
         fclose($socket);
-        $server_ping = ($stoptime - $starttime) * 1000;
-        $server_ping = round($server_ping, 2);
+        $server_ping = round(($stoptime - $starttime) * 1000, 2);
     }
     $mem = number_format(memory_get_usage());
     $ver = phpversion();
-    $ip_add = $_SERVER['SERVER_ADDR'];
-    $domain = $_SERVER['SERVER_NAME'];
+    $ip_add = $_SERVER['SERVER_ADDR'] ?? '';
+    $domain = $_SERVER['SERVER_NAME'] ?? '';
     $onlineUsers = number_format(mysqli_num_rows(mysqli_query($connect, "SELECT * FROM `user` WHERE `update_at` > $timestamp - 60")) ?: 0);
     $onlineUsers1 = number_format(mysqli_num_rows(mysqli_query($connect, "SELECT * FROM `user` WHERE `update_at` > $timestamp - 86400")) ?: 0);
     $onlineUsers2 = number_format(mysqli_num_rows(mysqli_query($connect, "SELECT * FROM `user` WHERE `update_at` > $timestamp - 604800")) ?: 0);
@@ -2310,7 +2330,7 @@ if ($text == '📊 آمار ربات 📊' and $tc == 'private' and $admin['admi
 🗓 <b>31 روز گذشته:</b> <code>$monthlyUsers</code>
 ━━━━━━━━━━━━━━━━━
 📶 <b>Server Ping :</b> <code>$server_ping</code>
-🎛 <b>LoadAvg :</b> <code>$load[0]</code>
+🎛 <b>LoadAvg :</b> <code>$load0</code>
         
 📍 <b>IP Address :</b> <code>$ip_add</code>
 🗂 <b>Memory Usage :</b> <code>$mem</code>
@@ -2343,9 +2363,9 @@ if ($text == "💎 وضعیت ربات" and $tc == 'private' and $admin['admin']
                 [['text' => get_status('favorite_link'), 'callback_data' => "change_setting_bot|favorite_link"], ['text' => "💎 لینک دلخواه", 'callback_data' => "change_setting_bot|favorite_link"]],
             ]
         ])
-    ])->result;
-    $id = $id->message_id;
-    bot('editMessageReplyMarkup', [
+    ]);
+    $id = bot_msg_id($id);
+    if ($id > 0) bot('editMessageReplyMarkup', [
         'chat_id' => $chat_id,
         'message_id' => $id,
         'reply_markup' => json_encode([
@@ -2512,7 +2532,7 @@ if ($user['step'] == "addcpr" && $text != "👤 پنل مدیریت 👤" && !$d
 if ($user['step'] == "addchpr1" && $text != "👤 پنل مدیریت 👤" && !$data) {
     if ($admin['admin'] == $from_id) {
         if (strpos($text, "://t.me/") !== false) {
-            $idus = esc($user['step2']);
+            $idus = esc((string) $user['step2']);
             $connect->query("INSERT INTO channels (idoruser , link) VALUES ('$idus', '" . esc($text) . "')");
             bot('sendmessage', [
                 'chat_id' => $chat_id,
@@ -2602,7 +2622,7 @@ if ($text == "➕ افزودن ادمین"  and $tc == 'private' and ($admin['ad
     ]);
     $connect->query("UPDATE user SET step = 'addadmin' WHERE id = '$from_id' LIMIT 1");
 }
-if ($user['step'] == "addadmin" && $text != "👤 پنل مدیریت 👤"  and $tc == 'private' and ($admin['admin'] == $from_id)) {
+if ($user['step'] == "addadmin" && $text != "👤 پنل مدیریت 👤"  and $tc == 'private' and ($admin['admin'] == $from_id) && preg_match('/^\d{5,20}$/', (string) $text)) {
     $ad = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM admin WHERE admin = '$text' LIMIT 1"));
     if (!$ad || $ad['admin'] == null) {
         $connect->query("INSERT INTO admin (admin) VALUES ('" . esc_int($text) . "')");
@@ -2680,7 +2700,7 @@ if ($text == '➕ افزایش موجودی' and $tc == 'private' and ($admin['a
 if ($user['step'] == 'addamount' && $tc == 'private' && $admin['admin'] == $from_id) {
     $lines = preg_split('/\r\n|\r|\n/', trim((string) ($message->text ?? '')));
     $target_id = esc_int($lines[0] ?? 0);
-    $target_amount = (int) convert($lines[1] ?? 0);
+    $target_amount = (int) convert((string) ($lines[1] ?? ''));
     $target_user = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `user` WHERE `id` = '$target_id' LIMIT 1"));
     if ($target_user && $target_amount > 0) {
         $new_amount = (float) $target_user['amount'] + $target_amount;
@@ -2696,7 +2716,7 @@ if ($user['step'] == 'addamount' && $tc == 'private' && $admin['admin'] == $from
         ]);
         if (!empty($settings['addfunslog'])) {
             bot('sendmessage', [
-                'chat_id' => "@{$settings['addfunslog']}",
+                'chat_id' => '@' . ltrim((string) $settings['addfunslog'], '@'),
                 'text' => "💰 اهدای پول از طرف #مدیر
 $from_id
 [$from_id](tg://user?id=$from_id)
@@ -2734,7 +2754,7 @@ if ($text == '➖ کاهش موجودی' and $tc == 'private' and ($admin['admin
 if ($user['step'] == 'removeamount' && $tc == 'private' && $admin['admin'] == $from_id) {
     $lines = preg_split('/\r\n|\r|\n/', trim((string) ($message->text ?? '')));
     $target_id = esc_int($lines[0] ?? 0);
-    $target_amount = (int) convert($lines[1] ?? 0);
+    $target_amount = (int) convert((string) ($lines[1] ?? ''));
     $target_user = mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `user` WHERE `id` = '$target_id' LIMIT 1"));
     if ($target_user && $target_amount > 0) {
         $new_amount = (float) $target_user['amount'] - $target_amount;
@@ -2753,7 +2773,7 @@ if ($user['step'] == 'removeamount' && $tc == 'private' && $admin['admin'] == $f
         ]);
         if (!empty($settings['addfunslog'])) {
             bot('sendmessage', [
-                'chat_id' => "@{$settings['addfunslog']}",
+                'chat_id' => '@' . ltrim((string) $settings['addfunslog'], '@'),
                 'text' => "💰 کاهش موجودی از طرف #مدیر
 $from_id
 [$from_id](tg://user?id=$from_id)
@@ -2854,15 +2874,15 @@ if ($text == '❌ حذف مسدودیت' and $tc == 'private' and $admin['admin'
     $connect->query("UPDATE `user` SET `step` = 'unblock' WHERE `id` = '$from_id' LIMIT 1");
 }
 //===========================// admin step //===========================//
-if ($user['step'] == 'block' && $tc == 'private') {
+if ($user['step'] == 'block' && $tc == 'private' && $admin['admin'] == $from_id && preg_match('/^\d{5,20}$/', (string) $text)) {
     bot('sendmessage', [
         'chat_id' => $chat_id,
         'text' => "✅ فرد با موفقیت مسدود شد",
     ]);
-    $connect->query("INSERT INTO `block` (`id`) VALUES ('" . esc_int($text) . "')");
+    $connect->query("INSERT IGNORE INTO `block` (`id`) VALUES ('" . esc_int($text) . "')");
     $connect->query("UPDATE `user` SET `step` = 'none' WHERE `id` = '$from_id' LIMIT 1");
 }
-if ($user['step'] == 'unblock' && $tc == 'private') {
+if ($user['step'] == 'unblock' && $tc == 'private' && $admin['admin'] == $from_id && preg_match('/^\d{5,20}$/', (string) $text)) {
     bot('sendmessage', [
         'chat_id' => $chat_id,
         'text' => "✅ فرد با موفقیت لغو مسدود شد",
@@ -2871,12 +2891,13 @@ if ($user['step'] == 'unblock' && $tc == 'private') {
     $connect->query("UPDATE `user` SET `step` = 'none' WHERE `id` = '$from_id' LIMIT 1");
 }
 //===========================// همگانی //===========================//
-if ($user['step'] == 'sendtoall') {
+if ($user['step'] == 'sendtoall' && $tc == 'private' && $admin['admin'] == $from_id) {
     $photo = null;
     if (isset($message->photo) && is_array($message->photo) && count($message->photo) > 0) {
         $photo = $message->photo[count($message->photo) - 1]->file_id;
     }
-    $caption = esc($update->message->caption ?? '');
+    $raw_text = (string) ($message->text ?? '');
+    $raw_caption = (string) ($message->caption ?? '');
     $users = mysqli_query($connect, "select id from `user`");
     $fil = mysqli_num_rows($users);
     $min = Takhmin($fil);
@@ -2900,9 +2921,9 @@ if ($user['step'] == 'sendtoall') {
     ]);
     $msgid22 = bot_msg_id($id);
     $connect->query("UPDATE `user` SET `step` = 'none' WHERE `id` = '$from_id' LIMIT 1");
-    $connect->query("UPDATE `sendall` SET `step` = 'send' , `admin` = '$from_id' , `messageid` = '$msgid22' , `text` = '" . esc($text . $caption) . "' , `chat` = '" . esc($photo ?? '') . "' LIMIT 1");
+    $connect->query("UPDATE `sendall` SET `step` = 'send' , `admin` = '$from_id' , `messageid` = '$msgid22' , `text` = '" . esc($raw_text . $raw_caption) . "' , `chat` = '" . esc($photo ?? '') . "' LIMIT 1");
 }
-if ($user['step'] == 'fortoall') {
+if ($user['step'] == 'fortoall' && $tc == 'private' && $admin['admin'] == $from_id) {
     $users = mysqli_query($connect, "select id from `user`");
     $fil = mysqli_num_rows($users);
     $min = Takhmin($fil);

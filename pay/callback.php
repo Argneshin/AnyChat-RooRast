@@ -9,8 +9,8 @@ https://t.me/DevParsi [سازنده]
 https://t.me/Argneshin [تیم]
 */
 ob_start();
-include '../config.php';
-include 'gateway.php';
+include __DIR__ . '/../config.php';
+include __DIR__ . '/gateway.php';
 
 $pay_id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 $pay = $pay_id > 0 ? mysqli_fetch_assoc(mysqli_query($connect, "SELECT * FROM `payments` WHERE `id` = '$pay_id' LIMIT 1")) : null;

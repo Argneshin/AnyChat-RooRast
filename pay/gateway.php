@@ -77,6 +77,11 @@ function gw_mark_paid($connect, $pay)
     $uid = (int) $pay['user_id'];
     $amount = (int) $pay['amount'];
     $now = time();
+    // اگر کاربر در دیتابیس نباشد، پول ثبت نمی‌شود.
+    $exists = mysqli_fetch_assoc(mysqli_query($connect, "SELECT `id` FROM `user` WHERE `id` = '$uid' LIMIT 1"));
+    if (!$exists) {
+        return false;
+    }
     $connect->query("UPDATE `payments` SET `status` = 'paid', `updated_at` = '$now' WHERE `id` = '$id' AND `status` <> 'paid' LIMIT 1");
     if ($connect->affected_rows !== 1) {
         return false;
