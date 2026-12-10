@@ -30,11 +30,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['id'])) {
                 $calc = hash_hmac('sha256', $dataCheck, $secretKey);
                 if (!hash_equals($calc, $hash)) {
                     $errors[] = 'احراز هویت نامعتبر است.';
+                    Audit::log(null, 'panel_login_failed', 'user', (int) ($data['id'] ?? 0), 'fail', 'invalid_hash');
                 } else {
                     $userId = (int) $data['id'];
                     $user = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$userId]);
                     if (!$user || !H::isAdmin($userId)) {
                         $errors[] = 'شما ادمین نیستید.';
+                        Audit::log($userId, 'panel_login_failed', 'user', $userId, 'fail', 'not_admin');
                     } else {
                         $sid = bin2hex(random_bytes(32));
                         Db::run("INSERT INTO {p}sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", [$sid, $userId, time(), time() + 86400]);
@@ -44,6 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['id'])) {
                         }
                         session_regenerate_id(true);
                         $_SESSION['rastchat_sid'] = $sid;
+                        Audit::log($userId, 'panel_login', 'user', $userId, 'success');
                         H::redirect(H::base() . '/web/panel/index.php');
                     }
                 }

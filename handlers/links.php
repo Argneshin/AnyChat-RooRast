@@ -67,6 +67,7 @@ function links_handle_state(array $user, string $state, string $text): bool
             "INSERT INTO {p}links (user_id, slug, created_at) VALUES (?, ?, ?)",
             [$chatId, $slug, $now]
         );
+        Audit::log($chatId, 'link_create', 'link', $id, 'success', '', ['slug' => $slug]);
         Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
         Telegram::send($chatId, UI::t('link_created', $user), [
             'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
@@ -113,6 +114,7 @@ function links_handle_state(array $user, string $state, string $text): bool
             return true;
         }
         Db::run("INSERT IGNORE INTO {p}link_admins (link_id, user_id, created_at) VALUES (?, ?, ?)", [$linkId, (int) $other['id'], time()]);
+        Audit::log($chatId, 'link_admin_add', 'link', $linkId, 'success', '', ['admin_id' => (int) $other['id']]);
         Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
         Telegram::send($chatId, UI::t('saved', $user));
         return true;
@@ -243,6 +245,7 @@ function links_handle_callback(array $user, string $action, string $arg): void
         }
         Db::run("DELETE FROM {p}links WHERE id = ? AND user_id = ?", [$linkId, $chatId]);
         Db::run("DELETE FROM {p}link_admins WHERE link_id = ?", [$linkId]);
+        Audit::log($chatId, 'link_delete', 'link', $linkId, 'success', '', ['slug' => $link['slug'] ?? '']);
         Telegram::answer('', UI::t('link_deleted', $user));
         links_list($user);
         return;

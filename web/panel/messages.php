@@ -3,6 +3,19 @@ require_once __DIR__ . '/../../core/bootstrap.php';
 require_once __DIR__ . '/../partials/layout.php';
 $user = panel_require_login();
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!H::csrfCheck($_POST['csrf'] ?? null)) {
+        http_response_code(403);
+        exit('CSRF invalid');
+    }
+    $mid = (int) ($_POST['msg_id'] ?? 0);
+    if ($mid > 0 && H::hasPermission((int) $user['id'], 'messages.delete')) {
+        Db::run("DELETE FROM {p}messages WHERE id = ?", [$mid]);
+        Audit::log((int) $user['id'], 'message_delete', 'message', $mid, 'success');
+    }
+    H::redirect(H::base() . '/web/panel/messages.php?ok=1');
+}
+
 $search = trim((string) ($_GET['q'] ?? ''));
 $perPage = 25;
 $page = max(1, (int) ($_GET['page'] ?? 1));
@@ -35,7 +48,7 @@ layout_start('پیام‌ها', $user);
   <button type="submit">جستجو</button>
 </form>
 <table class="table">
-<tr><th>#</th><th>از</th><th>به</th><th>متن</th><th>دیده</th><th>تاریخ</th></tr>
+<tr><th>#</th><th>از</th><th>به</th><th>متن</th><th>دیده</th><th>تاریخ</th><th>عمل</th></tr>
 <?php foreach ($rows as $r): ?>
 <tr>
 <td><?php echo (int) $r['id']; ?></td>
@@ -44,6 +57,15 @@ layout_start('پیام‌ها', $user);
 <td><?php echo H::e(mb_substr((string) $r['body'], 0, 60)); ?></td>
 <td><?php echo (int) $r['seen'] === 1 ? '✅' : '—'; ?></td>
 <td><?php echo date('Y-m-d H:i', (int) $r['created_at']); ?></td>
+<td>
+<?php if (H::hasPermission((int) $user['id'], 'messages.delete')): ?>
+<form method="post" style="display:inline">
+  <input type="hidden" name="csrf" value="<?php echo H::e(H::csrfToken()); ?>">
+  <input type="hidden" name="msg_id" value="<?php echo (int) $r['id']; ?>">
+  <button type="submit" onclick="return confirm('حذف شود؟')">🗑</button>
+</form>
+<?php endif; ?>
+</td>
 </tr>
 <?php endforeach; ?>
 </table>
