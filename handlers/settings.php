@@ -8,6 +8,18 @@ Team: Argneshin — Maker: DevParsi
 function settings_handle_callback(array $user, string $sub): void
 {
     $chatId = (int) $user['id'];
+    $t = fn(string $k) => UI::t($k, $user);
+    // Gender selection
+    if (strpos($sub, 'gender:') === 0) {
+        $gender = substr($sub, strlen('gender:'));
+        if (in_array($gender, ['male', 'female', 'unknown'], true)) {
+            Db::run("UPDATE {p}users SET gender = ? WHERE id = ?", [$gender, $chatId]);
+            Telegram::answer('', '✅ ذخیره شد.');
+            $user = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$chatId]) ?: $user;
+            settings_open($user);
+        }
+        return;
+    }
     if (strpos($sub, 'cat_') === 0) {
         Telegram::send($chatId, UI::t('settings_title', $user), [
             'reply_markup' => json_encode(UI::settingsCategory($sub, $user), JSON_UNESCAPED_UNICODE),
@@ -26,6 +38,14 @@ function settings_handle_callback(array $user, string $sub): void
             Db::run("UPDATE {p}users SET state = 'set_display_name', state_data = NULL WHERE id = ?", [$chatId]);
             Telegram::send($chatId, UI::t('name_prompt', $user), [
                 'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
+            ]);
+            break;
+        case 'lang':
+            $kb = ['inline_keyboard' => [
+                [['text' => '🇮🇷 فارسی', 'callback_data' => 'cb:lang:fa', 'style' => 'primary'], ['text' => '🇬🇧 English', 'callback_data' => 'cb:lang:en', 'style' => 'primary']],
+            ]];
+            Telegram::send($chatId, "🌐 زبان خود را انتخاب کنید / Choose your language:", [
+                'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
             ]);
             break;
         case 'dup':
@@ -68,13 +88,34 @@ function settings_handle_callback(array $user, string $sub): void
             settings_open($user);
             break;
         case 'delivery':
-            Telegram::send($chatId, '📩 نحوه دریافت پیام:\n• direct: مستقیم\n• button: با دکمه مشاهده');
+            $link = Db::one("SELECT * FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1", [$chatId]);
+            if ($link) {
+                $new = (($link['delivery_mode'] ?? 'direct') === 'direct') ? 'button' : 'direct';
+                Db::run("UPDATE {p}links SET delivery_mode = ? WHERE id = ?", [$new, (int) $link['id']]);
+                Telegram::send($chatId, '📩 نحوه دریافت: ' . ($new === 'button' ? 'با دکمه مشاهده' : 'مستقیم'));
+            } else {
+                Telegram::send($chatId, UI::t('not_found', $user));
+            }
             break;
         case 'ids':
-            Telegram::send($chatId, UI::t('ids_on', $user));
+            $link = Db::one("SELECT * FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1", [$chatId]);
+            if ($link) {
+                $new = ((int) $link['seen_tick'] === 1) ? 0 : 1;
+                Db::run("UPDATE {p}links SET seen_tick = ? WHERE id = ?", [$new, (int) $link['id']]);
+                Telegram::send($chatId, $new ? '🟢 شناسه پیام‌ها روشن شد.' : '🔴 شناسه پیام‌ها خاموش شد.');
+            } else {
+                Telegram::send($chatId, UI::t('not_found', $user));
+            }
             break;
         case 'filter':
-            Telegram::send($chatId, UI::t('filter_on', $user));
+            $link = Db::one("SELECT * FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1", [$chatId]);
+            if ($link) {
+                $new = ((int) $link['filter_on'] === 1) ? 0 : 1;
+                Db::run("UPDATE {p}links SET filter_on = ? WHERE id = ?", [$new, (int) $link['id']]);
+                Telegram::send($chatId, $new ? '🟢 فیلتر پیام‌های دریافتی روشن شد.' : '🔴 فیلتر پیام‌های دریافتی خاموش شد.');
+            } else {
+                Telegram::send($chatId, UI::t('not_found', $user));
+            }
             break;
         case 'stars':
             stars_show($user);
@@ -85,6 +126,31 @@ function settings_handle_callback(array $user, string $sub): void
         case 'close':
             settings_close($user);
             Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
+            break;
+        case 'whisper_settings':
+            $enabled = (int) ($user['whisper_enabled'] ?? 1);
+            $new = $enabled ? 0 : 1;
+            Db::run("UPDATE {p}users SET whisper_enabled = ? WHERE id = ?", [$new, $chatId]);
+            Telegram::send($chatId, $new ? '🟢 نجوا فعال شد.' : '🔴 نجوا غیرفعال شد.');
+            break;
+        case 'gender':
+            $visible = (int) ($user['stranger_visible'] ?? 1);
+            $kb = ['inline_keyboard' => [
+                [['text' => '👨 مرد', 'callback_data' => 'cb:set:gender:male', 'style' => 'primary'], ['text' => '👩 زن', 'callback_data' => 'cb:set:gender:female', 'style' => 'primary']],
+                [['text' => '❓ نامشخص', 'callback_data' => 'cb:set:gender:unknown', 'style' => 'primary']],
+                [['text' => ($visible ? '🟢 قابل پیدا شدن: روشن' : '🔴 قابل پیدا شدن: خاموش'), 'callback_data' => 'cb:set:stranger_visible', 'style' => 'primary']],
+                [['text' => $t('set_back_settings'), 'callback_data' => 'cb:set:settings', 'style' => 'primary']],
+            ]];
+            Telegram::send($chatId, '🎭 چت ناشناس و جنسیت\nجنسیت و قابلیت پیدا شدن در stranger matching را تنظیم کنید.', [
+                'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+            ]);
+            break;
+        case 'stranger_visible':
+            $new = ((int) ($user['stranger_visible'] ?? 1) === 1) ? 0 : 1;
+            Db::run("UPDATE {p}users SET stranger_visible = ? WHERE id = ?", [$new, $chatId]);
+            Telegram::answer('', '✅ ذخیره شد.');
+            $user = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$chatId]) ?: $user;
+            settings_handle_callback($user, 'gender');
             break;
         default:
             settings_open($user);

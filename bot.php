@@ -126,6 +126,41 @@ function process_callback(array $cb): void
     $chatId = (int) ($cb['message']['chat']['id'] ?? $userId);
     $msgId  = (int) ($cb['message']['message_id'] ?? 0);
 
+    // cb:lang:...
+    if (strpos($data, 'cb:lang:') === 0) {
+        $lang = substr($data, strlen('cb:lang:'));
+        if (in_array($lang, ['fa', 'en'], true)) {
+            Db::run("UPDATE {p}users SET lang = ? WHERE id = ?", [$lang, $userId]);
+            $user['lang'] = $lang;
+            Telegram::answer($cbId, $lang === 'fa' ? '✅ فارسی' : '✅ English');
+            // Continue with /start flow
+            menu_handle_start($user, '');
+        }
+        return;
+    }
+    // cb:sponsor:verify
+    if ($data === 'cb:sponsor:verify') {
+        $sponsorChannel = H::setting('sponsor_channel', '');
+        if ($sponsorChannel !== '') {
+            $isMember = H::checkChannelMembership($userId, $sponsorChannel);
+            if ($isMember) {
+                Telegram::answer($cbId, '✅ تأیید شد');
+                Telegram::send($userId, '✅ عضویت تأیید شد. خوش آمدید!');
+                $user = menu_ensure_user($userId, $from);
+                menu_send_main($userId, $user);
+            } else {
+                Telegram::answer($cbId, '❌ هنوز عضو نیستید', true);
+                $kb = ['inline_keyboard' => [
+                    [['text' => '📢 عضویت در کانال اسپانسر', 'url' => 'https://t.me/' . ltrim($sponsorChannel, '@'), 'style' => 'primary']],
+                    [['text' => '✅ عضو شدم', 'callback_data' => 'cb:sponsor:verify', 'style' => 'success']],
+                ]];
+                Telegram::send($userId, "❌ هنوز عضو کانال نیستید. بعد از عضویت دوباره «عضو شدم» را بزنید.", [
+                    'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+                ]);
+            }
+        }
+        return;
+    }
     // cb:set:...
     if (strpos($data, 'cb:set:') === 0) {
         $sub = substr($data, strlen('cb:set:'));

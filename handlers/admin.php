@@ -26,6 +26,7 @@ function admin_panel(array $user): void
         [['text' => '👥 کاربران', 'callback_data' => 'cb:admin:users', 'style' => 'primary'], ['text' => '🚩 گزارش‌ها', 'callback_data' => 'cb:admin:reports', 'style' => 'danger']],
         [['text' => '📢 همگانی', 'callback_data' => 'cb:admin:broadcast', 'style' => 'primary'], ['text' => '📊 لاگ‌ها', 'callback_data' => 'cb:admin:logs', 'style' => 'primary']],
         [['text' => '👤 مدیریت کاربر', 'callback_data' => 'cb:admin:manage_user', 'style' => 'primary']],
+        [['text' => '📢 اسپانسر/تبلیغات', 'callback_data' => 'cb:admin:sponsor', 'style' => 'success']],
         [['text' => '⚙️ تنظیمات', 'callback_data' => 'cb:admin:settings', 'style' => 'primary']],
     ]];
     Telegram::send($chatId, $text, [
@@ -78,6 +79,27 @@ function admin_handle_callback(array $user, string $action, string $arg): void
             break;
         case 'settings':
             Telegram::send($chatId, '⚙️ تنظیمات ربات: ' . H::setting('bot_enabled', '1'));
+            break;
+        case 'sponsor':
+            admin_sponsor_show($user);
+            break;
+        case 'sponsor_channel':
+            Db::run("UPDATE {p}users SET state = 'admin_sponsor_channel', state_data = NULL WHERE id = ?", [$chatId]);
+            Telegram::send($chatId, '📢 آیدی کانال اسپانسر را بفرست (مثلاً @channel یا -100...):', [
+                'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
+            ]);
+            break;
+        case 'sponsor_adtext':
+            Db::run("UPDATE {p}users SET state = 'admin_sponsor_adtext', state_data = NULL WHERE id = ?", [$chatId]);
+            Telegram::send($chatId, '📝 متن تبلیغ را بفرست:', [
+                'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
+            ]);
+            break;
+        case 'sponsor_adlink':
+            Db::run("UPDATE {p}users SET state = 'admin_sponsor_adlink', state_data = NULL WHERE id = ?", [$chatId]);
+            Telegram::send($chatId, '🔗 لینک تبلیغ را بفرست:', [
+                'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
+            ]);
             break;
         case 'manage_user':
             Db::run("UPDATE {p}users SET state = 'admin_user_lookup', state_data = NULL WHERE id = ?", [$chatId]);
@@ -179,6 +201,11 @@ function admin_handle_state(array $user, string $state, string $text): bool
         admin_show_user_manage($user, (int) $target['id']);
         return true;
     }
+    if (in_array($state, ['admin_sponsor_channel', 'admin_sponsor_adtext', 'admin_sponsor_adlink'], true)) {
+        if (admin_handle_sponsor_state($user, $state, $text)) {
+            return true;
+        }
+    }
     if ($state === 'admin_award_plaque') {
         $targetId = (int) ($user['state_data'] ?? 0);
         if ($targetId <= 0) {
@@ -210,6 +237,25 @@ function admin_handle_state(array $user, string $state, string $text): bool
     return false;
 }
 
+function admin_sponsor_show(array $user): void
+{
+    $chatId = (int) $user['id'];
+    $sponsorChannel = H::setting('sponsor_channel', '');
+    $adText = H::setting('sponsor_ad_text', '');
+    $adLink = H::setting('sponsor_ad_link', '');
+    $text = "📢 تنظیمات اسپانسر/تبلیغات\n\n";
+    $text .= "📢 کانال اسپانسر: " . ($sponsorChannel !== '' ? $sponsorChannel : 'تنظیم نشده') . "\n";
+    $text .= "📝 متن تبلیغ: " . ($adText !== '' ? mb_substr($adText, 0, 100) : 'تنظیم نشده') . "\n";
+    $text .= "🔗 لینک تبلیغ: " . ($adLink !== '' ? $adLink : 'تنظیم نشده') . "\n";
+    $kb = ['inline_keyboard' => [
+        [['text' => '📢 تنظیم کانال اسپانسر', 'callback_data' => 'cb:admin:sponsor_channel', 'style' => 'primary']],
+        [['text' => '📝 تنظیم متن تبلیغ', 'callback_data' => 'cb:admin:sponsor_adtext', 'style' => 'primary']],
+        [['text' => '🔗 تنظیم لینک تبلیغ', 'callback_data' => 'cb:admin:sponsor_adlink', 'style' => 'primary']],
+        [['text' => '🔙 پنل مدیریت', 'callback_data' => 'cb:admin:panel', 'style' => 'primary']],
+    ]];
+    Telegram::send($chatId, $text, ['reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE)]);
+}
+
 function admin_show_user_manage(array $user, int $targetId): void
 {
     $chatId = (int) $user['id'];
@@ -236,3 +282,45 @@ function admin_show_user_manage(array $user, int $targetId): void
     ]];
     Telegram::send($chatId, $text, ['reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE)]);
 }
+
+function admin_handle_sponsor_state(array $user, string $state, string $text): bool
+{
+    $chatId = (int) $user['id'];
+    $text = trim($text);
+    if ($state === 'admin_sponsor_channel') {
+        if ($text === '') {
+            Telegram::send($chatId, UI::t('invalid', $user));
+            return true;
+        }
+        H::setSetting('sponsor_channel', $text);
+        Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
+        Telegram::send($chatId, UI::t('saved', $user), [
+            'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
+        ]);
+        H::log($chatId, 'admin_set_sponsor_channel', ['channel' => $text]);
+        Audit::log($chatId, 'admin_set_sponsor_channel', 'setting', 'sponsor_channel', 'success', '', ['value' => $text]);
+        return true;
+    }
+    if ($state === 'admin_sponsor_adtext') {
+        H::setSetting('sponsor_ad_text', mb_substr($text, 0, 1000));
+        Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
+        Telegram::send($chatId, UI::t('saved', $user), [
+            'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
+        ]);
+        H::log($chatId, 'admin_set_sponsor_adtext', ['text' => mb_substr($text, 0, 100)]);
+        Audit::log($chatId, 'admin_set_sponsor_adtext', 'setting', 'sponsor_ad_text', 'success');
+        return true;
+    }
+    if ($state === 'admin_sponsor_adlink') {
+        H::setSetting('sponsor_ad_link', $text);
+        Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
+        Telegram::send($chatId, UI::t('saved', $user), [
+            'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
+        ]);
+        H::log($chatId, 'admin_set_sponsor_adlink', ['link' => $text]);
+        Audit::log($chatId, 'admin_set_sponsor_adlink', 'setting', 'sponsor_ad_link', 'success');
+        return true;
+    }
+    return false;
+}
+

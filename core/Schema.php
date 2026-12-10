@@ -18,7 +18,7 @@ final class Schema
                 uid CHAR(8) NOT NULL,
                 username VARCHAR(32) NULL,
                 display_name VARCHAR(64) NULL,
-                lang VARCHAR(5) NOT NULL DEFAULT 'fa',
+                lang VARCHAR(5) NULL DEFAULT NULL,
                 is_admin TINYINT NOT NULL DEFAULT 0,
                 is_banned TINYINT NOT NULL DEFAULT 0,
                 ban_until BIGINT NULL,
@@ -29,6 +29,10 @@ final class Schema
                 username_changes INT NOT NULL DEFAULT 0,
                 hide_name TINYINT NOT NULL DEFAULT 0,
                 tagging_on TINYINT NOT NULL DEFAULT 0,
+                whisper_enabled TINYINT NOT NULL DEFAULT 1,
+                gender VARCHAR(10) NULL DEFAULT NULL,
+                stranger_visible TINYINT NOT NULL DEFAULT 1,
+                last_stranger_partner BIGINT NULL,
                 user_level VARCHAR(16) NOT NULL DEFAULT 'normal',
                 created_at BIGINT NOT NULL,
                 updated_at BIGINT NOT NULL,
@@ -179,9 +183,24 @@ final class Schema
                 KEY window_idx (window_start)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
-            "CREATE TABLE IF NOT EXISTS {p}webhook_updates (
-                update_id BIGINT NOT NULL PRIMARY KEY,
-                created_at BIGINT NOT NULL
+                        "CREATE TABLE IF NOT EXISTS {p}webhook_updates (
+                    update_id BIGINT NOT NULL PRIMARY KEY,
+                    created_at BIGINT NOT NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+            "CREATE TABLE IF NOT EXISTS {p}stranger_sessions (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                user1 BIGINT NOT NULL,
+                user2 BIGINT NOT NULL,
+                status VARCHAR(16) NOT NULL DEFAULT 'active',
+                created_at BIGINT NOT NULL,
+                ended_at BIGINT NULL,
+                KEY user1_idx (user1),
+                KEY user2_idx (user2)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+            "CREATE TABLE IF NOT EXISTS {p}stranger_queue (
+                user_id BIGINT NOT NULL PRIMARY KEY,
+                gender_filter VARCHAR(10) NULL,
+                joined_at BIGINT NOT NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
             "CREATE TABLE IF NOT EXISTS {p}roles (
@@ -302,7 +321,18 @@ final class Schema
             'hide_name'   => "ALTER TABLE {p}users ADD COLUMN hide_name TINYINT NOT NULL DEFAULT 0",
             'tagging_on'  => "ALTER TABLE {p}users ADD COLUMN tagging_on TINYINT NOT NULL DEFAULT 0",
             'user_level'  => "ALTER TABLE {p}users ADD COLUMN user_level VARCHAR(16) NOT NULL DEFAULT 'normal'",
+            'whisper_enabled' => "ALTER TABLE {p}users ADD COLUMN whisper_enabled TINYINT NOT NULL DEFAULT 1",
+            'gender' => "ALTER TABLE {p}users ADD COLUMN gender VARCHAR(10) NULL DEFAULT NULL",
+            'stranger_visible' => "ALTER TABLE {p}users ADD COLUMN stranger_visible TINYINT NOT NULL DEFAULT 1",
+            'last_stranger_partner' => "ALTER TABLE {p}users ADD COLUMN last_stranger_partner BIGINT NULL",
         ];
+        // Make lang nullable for language selection on first start
+        try {
+            Db::pdo()->exec(Db::sql("ALTER TABLE {p}users MODIFY COLUMN lang VARCHAR(5) NULL DEFAULT NULL"));
+            $done[] = 'users.lang_nullable';
+        } catch (Throwable $e) {
+            error_log('migrate users.lang_nullable: ' . $e->getMessage());
+        }
         foreach ($userCols as $col => $sql) {
             try {
                 $exists = Db::value(

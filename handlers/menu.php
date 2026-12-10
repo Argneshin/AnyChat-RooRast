@@ -36,12 +36,21 @@ function menu_ensure_user(int $userId, ?array $from): array
         "INSERT IGNORE INTO {p}links (user_id, slug, is_primary, created_at) VALUES (?, ?, 1, ?)",
         [$userId, $slug, $now]
     );
-    return $row ?: ['id' => $userId, 'uid' => H::uid8(), 'lang' => 'fa'];
+    return $row ?: ['id' => $userId, 'uid' => H::uid8(), 'lang' => null];
 }
 
 function menu_send_main(int $chatId, array $user): void
 {
     $text = '✨ ' . UI::t('bot_name', $user) . "\n\n" . UI::t('welcome', $user);
+    // Sponsor/ad placement
+    $adText = H::setting('sponsor_ad_text', '');
+    $adLink = H::setting('sponsor_ad_link', '');
+    if ($adText !== '') {
+        $text .= "\n\n📢 " . $adText;
+        if ($adLink !== '') {
+            $text .= "\n" . $adLink;
+        }
+    }
     Telegram::send($chatId, $text, [
         'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
     ]);
@@ -50,6 +59,16 @@ function menu_send_main(int $chatId, array $user): void
 function menu_handle_start(array $user, string $payload): void
 {
     $chatId = (int) $user['id'];
+    // Language selection on first start
+    if (empty($user['lang']) || $user['lang'] === '') {
+        $kb = ['inline_keyboard' => [
+            [['text' => '🇮🇷 فارسی', 'callback_data' => 'cb:lang:fa', 'style' => 'primary'], ['text' => '🇬🇧 English', 'callback_data' => 'cb:lang:en', 'style' => 'primary']],
+        ]];
+        Telegram::send($chatId, "🌐 زبان خود را انتخاب کنید / Choose your language:", [
+            'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+        ]);
+        return;
+    }
     // Admin users skip sleep check (admin defined in config, not DB column)
     if (!H::isAdmin($chatId)) {
         // حالت خواب برای کاربران معمولی
@@ -59,7 +78,26 @@ function menu_handle_start(array $user, string $payload): void
             return;
         }
     }
+    // Sponsor channel verification
+    $sponsorChannel = H::setting('sponsor_channel', '');
+    if ($sponsorChannel !== '') {
+        $isMember = H::checkChannelMembership($chatId, $sponsorChannel);
+        if (!$isMember) {
+            $kb = ['inline_keyboard' => [
+                [['text' => '📢 عضویت در کانال اسپانسر', 'url' => 'https://t.me/' . ltrim($sponsorChannel, '@'), 'style' => 'primary']],
+                [['text' => '✅ عضو شدم', 'callback_data' => 'cb:sponsor:verify', 'style' => 'success']],
+            ]];
+            Telegram::send($chatId, "📢 برای استفاده از ربات، ابتدا در کانال اسپانسر عضو شوید:", [
+                'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+            ]);
+            return;
+        }
+    }
     if ($payload !== '') {
+        if ($payload === 'start') {
+            stranger_matching_start($user);
+            return;
+        }
         if (H::validSlug($payload)) {
             msg_handle_incoming_link($user, $payload);
             return;
@@ -73,6 +111,18 @@ function menu_handle_text(array $user, string $text): bool
     $t = trim($text);
     if ($t === UI::t('menu_link', $user)) {
         menu_send_link($user);
+        return true;
+    }
+    if ($t === '💟 پیام به مخاطب خاص') {
+        msg_to_specific($user);
+        return true;
+    }
+    if ($t === 'منو به یه ناشناس وصل کن') {
+        stranger_matching_start($user);
+        return true;
+    }
+    if ($t === '📨 نجوا') {
+        whisper_start($user);
         return true;
     }
     if ($t === UI::t('menu_chats', $user)) {
@@ -105,6 +155,98 @@ function menu_handle_text(array $user, string $text): bool
         return true;
     }
     return false;
+}
+
+function stranger_matching_start(array $user): void
+{
+    $chatId = (int) $user['id'];
+    // Check if already in a session
+    $session = Db::one(
+        "SELECT * FROM {p}stranger_sessions WHERE (user1 = ? OR user2 = ?) AND status = 'active' LIMIT 1",
+        [$chatId, $chatId]
+    );
+    if ($session) {
+        Telegram::send($chatId, '💬 شما در حال حاضر در یک گفتگوی ناشناس هستید. برای پایان، «پایان» بفرست.', [
+            'reply_markup' => json_encode(['keyboard' => [[['text' => 'پایان']]], 'resize_keyboard' => true], JSON_UNESCAPED_UNICODE),
+        ]);
+        Db::run("UPDATE {p}users SET state = 'stranger_chat' WHERE id = ?", [$chatId]);
+        return;
+    }
+    // حفظ ارتباط: reconnect to last partner if available and idle
+    $lastPartner = (int) ($user['last_stranger_partner'] ?? 0);
+    if ($lastPartner > 0 && $lastPartner !== $chatId) {
+        $lastSession = Db::one(
+            "SELECT * FROM {p}stranger_sessions WHERE ((user1 = ? AND user2 = ?) OR (user1 = ? AND user2 = ?)) AND status = 'ended' ORDER BY ended_at DESC LIMIT 1",
+            [$chatId, $lastPartner, $lastPartner, $chatId]
+        );
+        $recent = $lastSession && (int) ($lastSession['ended_at'] ?? 0) > time() - 1800;
+        $partnerActive = Db::one("SELECT id FROM {p}stranger_sessions WHERE (user1 = ? OR user2 = ?) AND status = 'active' LIMIT 1", [$lastPartner, $lastPartner]);
+        $partnerVisible = (int) (Db::value("SELECT stranger_visible FROM {p}users WHERE id = ? LIMIT 1", [$lastPartner]) ?? 0);
+        if ($recent && !$partnerActive && $partnerVisible === 1) {
+            Db::run("INSERT INTO {p}stranger_sessions (user1, user2, status, created_at) VALUES (?, ?, 'active', ?)", [$chatId, $lastPartner, time()]);
+            $kb = ['keyboard' => [[['text' => 'پایان']]], 'resize_keyboard' => true];
+            Telegram::send($chatId, '🔗 دوباره به ناشناس قبلی وصل شدید! پیام بفرست. برای پایان «پایان» بفرست.', [
+                'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+            ]);
+            Telegram::send($lastPartner, '🔗 دوباره به ناشناس قبلی وصل شدید! پیام بفرست. برای پایان «پایان» بفرست.', [
+                'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+            ]);
+            Db::run("UPDATE {p}users SET state = 'stranger_chat' WHERE id IN (?, ?)", [$chatId, $lastPartner]);
+            return;
+        }
+    }
+    $visible = (int) ($user['stranger_visible'] ?? 1);
+    if ($visible === 1) {
+        Db::run("INSERT INTO {p}stranger_queue (user_id, gender_filter, joined_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE joined_at = VALUES(joined_at)", [$chatId, $user['gender'] ?? null, time()]);
+    }
+    // Remove invisible/stale partners from queue
+    $stale = Db::all("SELECT user_id FROM {p}stranger_queue");
+    foreach ($stale as $s) {
+        $uid = (int) $s['user_id'];
+        $vis = (int) (Db::value("SELECT stranger_visible FROM {p}users WHERE id = ? LIMIT 1", [$uid]) ?? 0);
+        if ($vis !== 1) {
+            Db::run("DELETE FROM {p}stranger_queue WHERE user_id = ?", [$uid]);
+        }
+    }
+    // Try to match (gender filtering: skip users whose gender_filter excludes current user)
+    $partner = Db::one(
+        "SELECT q.* FROM {p}stranger_queue q
+         JOIN {p}users u ON u.id = q.user_id
+         WHERE q.user_id <> ? AND u.stranger_visible = 1
+           AND (q.gender_filter IS NULL OR q.gender_filter = ? OR ? IS NULL)
+         ORDER BY q.joined_at ASC LIMIT 1",
+        [$chatId, $user['gender'] ?? null, $user['gender'] ?? null]
+    );
+    if ($partner) {
+        $partnerId = (int) $partner['user_id'];
+        // Create session
+        Db::run("INSERT INTO {p}stranger_sessions (user1, user2, status, created_at) VALUES (?, ?, 'active', ?)", [$chatId, $partnerId, time()]);
+        // Remove from queue
+        Db::run("DELETE FROM {p}stranger_queue WHERE user_id IN (?, ?)", [$chatId, $partnerId]);
+        // Notify both
+        $kb = ['keyboard' => [[['text' => 'پایان']]], 'resize_keyboard' => true];
+        Telegram::send($chatId, '🔗 به یک ناشناس وصل شدید! پیام بفرست. برای پایان «پایان» بفرست.', [
+            'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+        ]);
+        Telegram::send($partnerId, '🔗 به یک ناشناس وصل شدید! پیام بفرست. برای پایان «پایان» بفرست.', [
+            'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+        ]);
+        Db::run("UPDATE {p}users SET state = 'stranger_chat', last_stranger_partner = CASE WHEN id = ? THEN ? ELSE ? END WHERE id IN (?, ?)", [$chatId, $partnerId, $chatId, $chatId, $partnerId]);
+        // store last partner for both
+        Db::run("UPDATE {p}users SET last_stranger_partner = ? WHERE id = ?", [$partnerId, $chatId]);
+        Db::run("UPDATE {p}users SET last_stranger_partner = ? WHERE id = ?", [$chatId, $partnerId]);
+    } else {
+        if ($visible === 0) {
+            Telegram::send($chatId, '❌ شما در حالت غیرقابل پیدا شدن هستید و هیچ ناشناسی یافت نشد.', [
+                'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
+            ]);
+            return;
+        }
+        Telegram::send($chatId, '⏳ در انتظار یک ناشناس... وقتی کسی پیدا شد به شما اطلاع می‌دهیم.', [
+            'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
+        ]);
+        Db::run("UPDATE {p}users SET state = 'stranger_waiting' WHERE id = ?", [$chatId]);
+    }
 }
 
 function menu_send_link(array $user): void
@@ -247,6 +389,15 @@ function msg_handle_incoming_link(array $user, string $slug): void
     $welcome = (int) $link['welcome_on'] === 1 ? (string) ($link['welcome_text'] ?? '') : '';
     if ($welcome === '') {
         $welcome = "سلام 👋\nپیامت را بنویس. ناشناس به دست صاحب لینک می‌رسد.";
+    }
+    // Sponsor/ad placement
+    $adText = H::setting('sponsor_ad_text', '');
+    if ($adText !== '') {
+        $welcome .= "\n\n📢 " . $adText;
+        $adLink = H::setting('sponsor_ad_link', '');
+        if ($adLink !== '') {
+            $welcome .= "\n" . $adLink;
+        }
     }
     $kb = ['keyboard' => [[['text' => UI::t('back', $user)]]], 'resize_keyboard' => true];
     Telegram::send($chatId, $welcome, [

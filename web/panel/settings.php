@@ -11,7 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         http_response_code(403);
         exit('CSRF invalid');
     }
-    $keys = ['bot_enabled', 'filter_adult', 'report_channel', 'welcome_text', 'maintenance_text', 'filter_words'];
+    $keys = ['bot_enabled', 'filter_adult', 'report_channel', 'welcome_text', 'maintenance_text', 'filter_words', 'sponsor_channel', 'sponsor_ad_text', 'sponsor_ad_link'];
     foreach ($keys as $k) {
         if (isset($_POST[$k])) {
             H::setSetting($k, (string) $_POST[$k]);
@@ -44,6 +44,12 @@ layout_start('تنظیمات', $user);
 <input name="maintenance_text" value="<?php echo H::e((string) H::setting('maintenance_text', '')); ?>">
 <label>کلمات فیلتر (با کاما)</label>
 <input name="filter_words" value="<?php echo H::e((string) H::setting('filter_words', '')); ?>">
+<label>کانال اسپانسر (chat_id یا @username)</label>
+<input name="sponsor_channel" value="<?php echo H::e((string) H::setting('sponsor_channel', '')); ?>">
+<label>متن تبلیغ اسپانسر</label>
+<textarea name="sponsor_ad_text" rows="3" style="width:100%"><?php echo H::e((string) H::setting('sponsor_ad_text', '')); ?></textarea>
+<label>لینک تبلیغ اسپانسر</label>
+<input name="sponsor_ad_link" value="<?php echo H::e((string) H::setting('sponsor_ad_link', '')); ?>">
 <button type="submit">ذخیره</button>
 </form>
 <?php layout_end(); ?>

@@ -275,6 +275,24 @@ final class H
         return $text;
     }
 
+    /** بررسی عضویت کاربر در کانال (auto-verify) */
+    public static function checkChannelMembership(int $userId, string $channel): bool
+    {
+        try {
+            $res = Telegram::call('getChatMember', [
+                'chat_id' => $channel,
+                'user_id' => $userId,
+            ]);
+            if (!is_array($res) || !isset($res['result']['status'])) {
+                return false;
+            }
+            $status = (string) $res['result']['status'];
+            return in_array($status, ['member', 'administrator', 'creator', 'restricted'], true);
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
     /** اجرای کارهای دوره‌ای (cron) */
     public static function runCron(): void
     {

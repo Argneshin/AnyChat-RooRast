@@ -19,9 +19,9 @@ final class UI
     {
         $rows = [
             [['text' => self::t('menu_link', $user)]],
-            [['text' => self::t('menu_chats', $user)], ['text' => self::t('menu_settings', $user)]],
-            [['text' => self::t('menu_help', $user)], ['text' => self::t('menu_support', $user)]],
-            [['text' => self::t('menu_shortcuts', $user)]],
+            [['text' => self::t('menu_settings', $user)], ['text' => '💟 پیام به مخاطب خاص']],
+            [['text' => 'منو به یه ناشناس وصل کن'], ['text' => '📨 نجوا']],
+            [['text' => self::t('menu_chats', $user)]],
         ];
         if (H::isAdmin((int) $user['id'])) {
             $rows[] = [['text' => '🛡 پنل مدیریت']];
@@ -38,14 +38,22 @@ final class UI
     {
         $t = fn(string $k) => self::t($k, $user);
         return ['inline_keyboard' => [
-            [['text' => $t('set_cat_account'), 'callback_data' => 'cb:set:cat_account', 'style' => 'primary']],
-            [['text' => $t('set_cat_privacy'), 'callback_data' => 'cb:set:cat_privacy', 'style' => 'primary']],
-            [['text' => $t('set_cat_messages'), 'callback_data' => 'cb:set:cat_messages', 'style' => 'primary']],
-            [['text' => $t('set_cat_links'), 'callback_data' => 'cb:set:cat_links', 'style' => 'primary']],
-            [['text' => $t('set_cat_channels'), 'callback_data' => 'cb:set:cat_channels', 'style' => 'primary']],
-            [['text' => $t('set_cat_payments'), 'callback_data' => 'cb:set:cat_payments', 'style' => 'success']],
-            [['text' => $t('set_cat_other'), 'callback_data' => 'cb:set:cat_other', 'style' => 'primary']],
-            [['text' => $t('set_close'), 'callback_data' => 'cb:set:close', 'style' => 'danger']],
+            [['text' => '📨 تنظیمات مربوط به نجوا', 'callback_data' => 'cb:set:whisper_settings', 'style' => 'primary']],
+            [['text' => '🎭 چت ناشناس و جنسیت', 'callback_data' => 'cb:set:gender', 'style' => 'primary']],
+            [['text' => '🔗 مدیریت لینک‌های من', 'callback_data' => 'cb:set:links', 'style' => 'primary']],
+            [['text' => '🚷 مدیریت بلاکی ها', 'callback_data' => 'cb:set:blocks', 'style' => 'primary']],
+            [['text' => '📝 تنظیم متن خوش ‌آمدگویی', 'callback_data' => 'cb:set:welcome', 'style' => 'primary']],
+            [['text' => '📈 آمار من', 'callback_data' => 'cb:set:stats', 'style' => 'primary']],
+            [['text' => '📢 مدیریت کانال‌های من', 'callback_data' => 'cb:set:channels', 'style' => 'primary']],
+            [['text' => '📥 نحوه دریافت پیام؟', 'callback_data' => 'cb:set:delivery', 'style' => 'primary']],
+            [['text' => '👤 نام نمایشی', 'callback_data' => 'cb:set:name', 'style' => 'primary']],
+            [['text' => '🌐 زبان', 'callback_data' => 'cb:set:lang', 'style' => 'primary']],
+            [['text' => '🚫 جلوگیری از پیام تکراری', 'callback_data' => 'cb:set:dup', 'style' => 'primary']],
+            [['text' => 'خاموش کردن بات', 'callback_data' => 'cb:set:sleep', 'style' => 'primary']],
+            [['text' => '🚫 فیلتر پیام های دریافتی', 'callback_data' => 'cb:set:filter', 'style' => 'primary']],
+            [['text' => '👀 شناسه پیام‌ها', 'callback_data' => 'cb:set:ids', 'style' => 'primary']],
+            [['text' => 'معافیت با استارز', 'callback_data' => 'cb:set:stars', 'style' => 'success']],
+            [['text' => '✖️ بستن پنل', 'callback_data' => 'cb:set:close', 'style' => 'danger']],
         ]];
     }
 
@@ -56,6 +64,7 @@ final class UI
         switch ($category) {
             case 'cat_account':
                 $rows[] = [['text' => $t('set_name'), 'callback_data' => 'cb:set:name']];
+                $rows[] = [['text' => '🌐 زبان', 'callback_data' => 'cb:set:lang']];
                 $rows[] = [['text' => $t('set_stats'), 'callback_data' => 'cb:set:stats']];
                 $rows[] = [['text' => '🏅 مدیریت پلاک‌ها', 'callback_data' => 'cb:set:plaques']];
                 break;
