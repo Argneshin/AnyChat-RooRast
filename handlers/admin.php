@@ -16,6 +16,7 @@ function admin_panel(array $user): void
     $msgs  = (int) Db::value("SELECT COUNT(*) FROM {p}messages");
     $links = (int) Db::value("SELECT COUNT(*) FROM {p}links");
     $reports = (int) Db::value("SELECT COUNT(*) FROM {p}reports WHERE handled = 0");
+    Audit::log($chatId, 'admin_panel_view', 'admin', null, 'success');
     $text = "🛡 پنل مدیریت\n\n";
     $text .= "👥 کاربران: $users\n";
     $text .= "💬 پیام‌ها: $msgs\n";
@@ -174,6 +175,7 @@ function admin_handle_state(array $user, string $state, string $text): bool
             return true;
         }
         Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
+        Audit::log($chatId, 'admin_user_lookup', 'user', (int) $target['id'], 'success');
         admin_show_user_manage($user, (int) $target['id']);
         return true;
     }

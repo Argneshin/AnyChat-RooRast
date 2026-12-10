@@ -164,6 +164,7 @@ function settings_handle_state(array $user, string $state, string $text): bool
                 'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
             ]);
             H::log($chatId, 'channel_add', ['chat' => $cid]);
+            Audit::log($chatId, 'channel_add', 'channel', $cid, 'success', '', ['title' => $title]);
             return true;
         default:
             return false;
