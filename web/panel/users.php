@@ -29,7 +29,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     H::redirect(H::base() . '/web/panel/users.php?ok=1');
 }
 
-$rows = Db::all("SELECT u.id, u.uid, u.username, u.display_name, u.is_banned, u.user_level, u.created_at, COUNT(p.id) AS plaque_count FROM {p}users u LEFT JOIN {p}plaques p ON p.user_id = u.id GROUP BY u.id ORDER BY u.id DESC LIMIT 100");
+$perPage = 25;
+$page = max(1, (int) ($_GET['page'] ?? 1));
+$offset = ($page - 1) * $perPage;
+$total = (int) Db::value("SELECT COUNT(*) FROM {p}users");
+$rows = Db::all("SELECT u.id, u.uid, u.username, u.display_name, u.is_banned, u.user_level, u.created_at, COUNT(p.id) AS plaque_count FROM {p}users u LEFT JOIN {p}plaques p ON p.user_id = u.id GROUP BY u.id ORDER BY u.id DESC LIMIT $perPage OFFSET $offset");
 layout_start('کاربران', $user);
 ?>
 <h2>کاربران</h2>
@@ -69,4 +73,14 @@ layout_start('کاربران', $user);
 </tr>
 <?php endforeach; ?>
 </table>
+<?php
+$totalPages = (int) ceil($total / $perPage);
+if ($totalPages > 1):
+?>
+<div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
+<?php for ($i = 1; $i <= $totalPages; $i++): ?>
+<a class="btn <?php echo $i === $page ? '' : 'btn-secondary'; ?>" href="?page=<?php echo $i; ?>"><?php echo $i; ?></a>
+<?php endfor; ?>
+</div>
+<?php endif; ?>
 <?php layout_end(); ?>

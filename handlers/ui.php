@@ -20,6 +20,7 @@ final class UI
         $rows = [
             [['text' => self::t('menu_link', $user)]],
             [['text' => self::t('menu_chats', $user)], ['text' => self::t('menu_settings', $user)]],
+            [['text' => self::t('menu_help', $user)], ['text' => self::t('menu_support', $user)]],
             [['text' => self::t('menu_shortcuts', $user)]],
         ];
         if (H::isAdmin((int) $user['id'])) {
@@ -37,24 +38,59 @@ final class UI
     {
         $t = fn(string $k) => self::t($k, $user);
         return ['inline_keyboard' => [
-            [['text' => $t('set_gender'), 'callback_data' => 'cb:set:gender']],
-            [['text' => $t('set_links'), 'callback_data' => 'cb:set:links']],
-            [['text' => $t('set_name'), 'callback_data' => 'cb:set:name']],
-            [['text' => $t('set_dup'), 'callback_data' => 'cb:set:dup']],
-            [['text' => $t('set_welcome'), 'callback_data' => 'cb:set:welcome']],
-            [['text' => $t('set_blocks'), 'callback_data' => 'cb:set:blocks']],
-            [['text' => $t('set_stats'), 'callback_data' => 'cb:set:stats']],
-            [['text' => $t('set_channels'), 'callback_data' => 'cb:set:channels']],
-            [['text' => '🏅 مدیریت پلاک‌ها', 'callback_data' => 'cb:set:plaques']],
-            [['text' => '🏷 حالت تگ‌گذاری ' . self::onOff((int) ($user['tagging_on'] ?? 0)), 'callback_data' => 'cb:set:tagging']],
-            [['text' => '🙈 مخفی کردن نام ' . self::onOff((int) ($user['hide_name'] ?? 0)), 'callback_data' => 'cb:set:hide_name']],
-            [['text' => $t('set_delivery'), 'callback_data' => 'cb:set:delivery']],
-            [['text' => $t('set_ids'), 'callback_data' => 'cb:set:ids']],
-            [['text' => $t('set_filter'), 'callback_data' => 'cb:set:filter']],
-            [['text' => $t('set_stars'), 'callback_data' => 'cb:set:stars', 'style' => 'success']],
-            [['text' => $t('set_sleep'), 'callback_data' => 'cb:set:sleep']],
+            [['text' => $t('set_cat_account'), 'callback_data' => 'cb:set:cat_account', 'style' => 'primary']],
+            [['text' => $t('set_cat_privacy'), 'callback_data' => 'cb:set:cat_privacy', 'style' => 'primary']],
+            [['text' => $t('set_cat_messages'), 'callback_data' => 'cb:set:cat_messages', 'style' => 'primary']],
+            [['text' => $t('set_cat_links'), 'callback_data' => 'cb:set:cat_links', 'style' => 'primary']],
+            [['text' => $t('set_cat_channels'), 'callback_data' => 'cb:set:cat_channels', 'style' => 'primary']],
+            [['text' => $t('set_cat_payments'), 'callback_data' => 'cb:set:cat_payments', 'style' => 'success']],
+            [['text' => $t('set_cat_security'), 'callback_data' => 'cb:set:cat_security', 'style' => 'primary']],
+            [['text' => $t('set_cat_other'), 'callback_data' => 'cb:set:cat_other', 'style' => 'primary']],
             [['text' => $t('set_close'), 'callback_data' => 'cb:set:close', 'style' => 'danger']],
         ]];
+    }
+
+    public static function settingsCategory(string $category, array $user): array
+    {
+        $t = fn(string $k) => self::t($k, $user);
+        $rows = [];
+        switch ($category) {
+            case 'cat_account':
+                $rows[] = [['text' => $t('set_name'), 'callback_data' => 'cb:set:name']];
+                $rows[] = [['text' => $t('set_stats'), 'callback_data' => 'cb:set:stats']];
+                $rows[] = [['text' => '🏅 مدیریت پلاک‌ها', 'callback_data' => 'cb:set:plaques']];
+                break;
+            case 'cat_privacy':
+                $rows[] = [['text' => '🙈 مخفی کردن نام ' . self::onOff((int) ($user['hide_name'] ?? 0)), 'callback_data' => 'cb:set:hide_name']];
+                $rows[] = [['text' => $t('set_blocks'), 'callback_data' => 'cb:set:blocks']];
+                break;
+            case 'cat_messages':
+                $rows[] = [['text' => $t('set_dup'), 'callback_data' => 'cb:set:dup']];
+                $rows[] = [['text' => $t('set_delivery'), 'callback_data' => 'cb:set:delivery']];
+                $rows[] = [['text' => $t('set_ids'), 'callback_data' => 'cb:set:ids']];
+                $rows[] = [['text' => $t('set_filter'), 'callback_data' => 'cb:set:filter']];
+                $rows[] = [['text' => '🏷 حالت تگ‌گذاری ' . self::onOff((int) ($user['tagging_on'] ?? 0)), 'callback_data' => 'cb:set:tagging']];
+                break;
+            case 'cat_links':
+                $rows[] = [['text' => $t('set_links'), 'callback_data' => 'cb:set:links']];
+                $rows[] = [['text' => $t('set_welcome'), 'callback_data' => 'cb:set:welcome']];
+                $rows[] = [['text' => $t('set_sleep'), 'callback_data' => 'cb:set:sleep']];
+                break;
+            case 'cat_channels':
+                $rows[] = [['text' => $t('set_channels'), 'callback_data' => 'cb:set:channels']];
+                break;
+            case 'cat_payments':
+                $rows[] = [['text' => $t('set_stars'), 'callback_data' => 'cb:set:stars', 'style' => 'success']];
+                break;
+            case 'cat_security':
+                $rows[] = [['text' => $t('set_gender'), 'callback_data' => 'cb:set:gender']];
+                break;
+            case 'cat_other':
+                $rows[] = [['text' => $t('set_close'), 'callback_data' => 'cb:set:close', 'style' => 'danger']];
+                break;
+        }
+        $rows[] = [['text' => $t('set_back_settings'), 'callback_data' => 'cb:set:settings', 'style' => 'primary']];
+        return ['inline_keyboard' => $rows];
     }
 
     public static function onOff(int $value): string

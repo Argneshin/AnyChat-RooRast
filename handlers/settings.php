@@ -8,6 +8,16 @@ Team: Argneshin — Maker: DevParsi
 function settings_handle_callback(array $user, string $sub): void
 {
     $chatId = (int) $user['id'];
+    if (strpos($sub, 'cat_') === 0) {
+        Telegram::send($chatId, UI::t('settings_title', $user), [
+            'reply_markup' => json_encode(UI::settingsCategory($sub, $user), JSON_UNESCAPED_UNICODE),
+        ]);
+        return;
+    }
+    if ($sub === 'settings') {
+        settings_open($user);
+        return;
+    }
     switch ($sub) {
         case 'gender':
             Telegram::send($chatId, UI::t('gender_title', $user) . "\n" . UI::t('gender_hint', $user));

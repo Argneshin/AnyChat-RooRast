@@ -96,6 +96,14 @@ function menu_handle_text(array $user, string $text): bool
         shortcuts_show($user);
         return true;
     }
+    if ($t === UI::t('menu_help', $user)) {
+        help_show($user);
+        return true;
+    }
+    if ($t === UI::t('menu_support', $user)) {
+        support_show($user);
+        return true;
+    }
     if ($t === '🛡 پنل مدیریت' && H::isAdmin((int) $user['id'])) {
         admin_panel($user);
         return true;
@@ -158,6 +166,22 @@ function shortcuts_show(array $user): void
     $text = UI::t('shortcuts_title', $user) . "\n" . UI::t('shortcuts_hint', $user) . "\n\n";
     $text .= "• @Argneshin\n• https://t.me/DevParsi";
     Telegram::send($chatId, $text);
+}
+
+function help_show(array $user): void
+{
+    $chatId = (int) $user['id'];
+    Telegram::send($chatId, UI::t('help_title', $user) . "\n\n" . UI::t('help_text', $user), [
+        'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
+    ]);
+}
+
+function support_show(array $user): void
+{
+    $chatId = (int) $user['id'];
+    Telegram::send($chatId, "🆘 پشتیبانی\n\nبرای ارتباط با تیم: @Argneshin", [
+        'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
+    ]);
 }
 
 function sleep_check_user(int $userId): ?string

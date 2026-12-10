@@ -10,6 +10,10 @@ layout_start('داشبورد', $user);
   <div class="stat"><div class="n"><?php echo (int) Db::value("SELECT COUNT(*) FROM {p}messages"); ?></div><div class="l">پیام‌ها</div></div>
   <div class="stat"><div class="n"><?php echo (int) Db::value("SELECT COUNT(*) FROM {p}links"); ?></div><div class="l">لینک‌ها</div></div>
   <div class="stat"><div class="n"><?php echo (int) Db::value("SELECT COUNT(*) FROM {p}reports WHERE handled=0"); ?></div><div class="l">گزارش‌های باز</div></div>
+  <div class="stat"><div class="n"><?php echo (int) Db::value("SELECT COUNT(*) FROM {p}blocks"); ?></div><div class="l">بلاک‌ها</div></div>
+  <div class="stat"><div class="n"><?php echo (int) Db::value("SELECT COUNT(*) FROM {p}channels"); ?></div><div class="l">کانال‌ها</div></div>
+  <div class="stat"><div class="n"><?php echo (int) Db::value("SELECT COUNT(*) FROM {p}plaques"); ?></div><div class="l">پلاک‌ها</div></div>
+  <div class="stat"><div class="n"><?php echo (int) Db::value("SELECT COUNT(*) FROM {p}star_payments"); ?></div><div class="l">پرداخت‌ها</div></div>
 </div>
 <p style="margin-top:20px">
   <a class="btn" href="users.php">کاربران</a>
