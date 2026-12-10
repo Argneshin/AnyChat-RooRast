@@ -235,6 +235,21 @@ function process_callback(array $cb): void
         Telegram::answer($cbId);
         return;
     }
+    // cb:stranger:reconnect:<partnerId>
+    if (strpos($data, 'cb:stranger:reconnect:') === 0) {
+        $partnerId = (int) substr($data, strlen('cb:stranger:reconnect:'));
+        Telegram::answer($cbId);
+        stranger_reconnect_to($user, $partnerId);
+        return;
+    }
+    // cb:stranger:new
+    if ($data === 'cb:stranger:new') {
+        Telegram::answer($cbId);
+        Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [(int) $user['id']]);
+        stranger_matching_start($user, false);
+        return;
+    }
+
     // state های متنی کانال
     if ((string) ($user['state'] ?? '') === 'add_channel') {
         // handled in messages state? add here

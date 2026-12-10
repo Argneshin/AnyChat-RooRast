@@ -157,7 +157,7 @@ function menu_handle_text(array $user, string $text): bool
     return false;
 }
 
-function stranger_matching_start(array $user): void
+function stranger_matching_start(array $user, bool $offerReconnect = true): void
 {
     $chatId = (int) $user['id'];
     // Check if already in a session
@@ -174,7 +174,7 @@ function stranger_matching_start(array $user): void
     }
     // حفظ ارتباط: reconnect to last partner if available and idle
     $lastPartner = (int) ($user['last_stranger_partner'] ?? 0);
-    if ($lastPartner > 0 && $lastPartner !== $chatId) {
+    if ($offerReconnect && $lastPartner > 0 && $lastPartner !== $chatId) {
         $lastSession = Db::one(
             "SELECT * FROM {p}stranger_sessions WHERE ((user1 = ? AND user2 = ?) OR (user1 = ? AND user2 = ?)) AND status = 'ended' ORDER BY ended_at DESC LIMIT 1",
             [$chatId, $lastPartner, $lastPartner, $chatId]
@@ -186,15 +186,14 @@ function stranger_matching_start(array $user): void
         $curGender = (string) ($user['gender'] ?? '');
         $genderOk = ($curGender === '' || $curGender === 'unknown' || $partnerGender === '' || $partnerGender === 'unknown' || $curGender === $partnerGender);
         if ($recent && !$partnerActive && $partnerVisible === 1 && $genderOk) {
-            Db::run("INSERT INTO {p}stranger_sessions (user1, user2, status, created_at) VALUES (?, ?, 'active', ?)", [$chatId, $lastPartner, time()]);
-            $kb = ['keyboard' => [[['text' => 'پایان']]], 'resize_keyboard' => true];
-            Telegram::send($chatId, '🔗 دوباره به ناشناس قبلی وصل شدید! پیام بفرست. برای پایان «پایان» بفرست.', [
+            $kb = ['inline_keyboard' => [
+                [['text' => '🔗 اتصال مجدد', 'callback_data' => 'cb:stranger:reconnect:' . $lastPartner, 'style' => 'primary']],
+                [['text' => '❌ ناشناس جدید', 'callback_data' => 'cb:stranger:new', 'style' => 'primary']],
+            ]];
+            Telegram::send($chatId, 'شما یک گفتگوی قبلی با یک ناشناس دارید. می‌خواهید دوباره وصل شوید؟', [
                 'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
             ]);
-            Telegram::send($lastPartner, '🔗 دوباره به ناشناس قبلی وصل شدید! پیام بفرست. برای پایان «پایان» بفرست.', [
-                'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
-            ]);
-            Db::run("UPDATE {p}users SET state = 'stranger_chat' WHERE id IN (?, ?)", [$chatId, $lastPartner]);
+            Db::run("UPDATE {p}users SET state = 'stranger_reconnect', state_data = ? WHERE id = ?", [(string) $lastPartner, $chatId]);
             return;
         }
     }
@@ -250,6 +249,37 @@ function stranger_matching_start(array $user): void
         ]);
         Db::run("UPDATE {p}users SET state = 'stranger_waiting' WHERE id = ?", [$chatId]);
     }
+}
+
+function stranger_reconnect_to(array $user, int $partnerId): void
+{
+    $chatId = (int) $user['id'];
+    if ($partnerId <= 0 || $partnerId === $chatId) {
+        stranger_matching_start($user, false);
+        return;
+    }
+    $partnerActive = Db::one("SELECT id FROM {p}stranger_sessions WHERE (user1 = ? OR user2 = ?) AND status = 'active' LIMIT 1", [$partnerId, $partnerId]);
+    $partnerVisible = (int) (Db::value("SELECT stranger_visible FROM {p}users WHERE id = ? LIMIT 1", [$partnerId]) ?? 0);
+    if ($partnerActive || $partnerVisible !== 1) {
+        Telegram::send($chatId, '❌ ناشناس قبلی در دسترس نیست. در حال جستجوی ناشناس جدید...', [
+            'reply_markup' => json_encode(UI::backKeyboard($user), JSON_UNESCAPED_UNICODE),
+        ]);
+        Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
+        stranger_matching_start($user, false);
+        return;
+    }
+    Db::run("INSERT INTO {p}stranger_sessions (user1, user2, status, created_at) VALUES (?, ?, 'active', ?)", [$chatId, $partnerId, time()]);
+    Db::run("DELETE FROM {p}stranger_queue WHERE user_id IN (?, ?)", [$chatId, $partnerId]);
+    $kb = ['keyboard' => [[['text' => 'پایان']]], 'resize_keyboard' => true];
+    Telegram::send($chatId, '🔗 دوباره به ناشناس قبلی وصل شدید! پیام بفرست. برای پایان «پایان» بفرست.', [
+        'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+    ]);
+    Telegram::send($partnerId, '🔗 دوباره به ناشناس قبلی وصل شدید! پیام بفرست. برای پایان «پایان» بفرست.', [
+        'reply_markup' => json_encode($kb, JSON_UNESCAPED_UNICODE),
+    ]);
+    Db::run("UPDATE {p}users SET state = 'stranger_chat', last_stranger_partner = ? WHERE id = ?", [$partnerId, $chatId]);
+    Db::run("UPDATE {p}users SET state = 'stranger_chat', last_stranger_partner = ? WHERE id = ?", [$chatId, $partnerId]);
+    Db::run("UPDATE {p}users SET state_data = NULL WHERE id = ?", [$chatId]);
 }
 
 function menu_send_link(array $user): void
