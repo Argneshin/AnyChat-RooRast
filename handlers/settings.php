@@ -19,9 +19,6 @@ function settings_handle_callback(array $user, string $sub): void
         return;
     }
     switch ($sub) {
-        case 'gender':
-            Telegram::send($chatId, UI::t('gender_title', $user) . "\n" . UI::t('gender_hint', $user));
-            break;
         case 'links':
             links_list($user);
             break;

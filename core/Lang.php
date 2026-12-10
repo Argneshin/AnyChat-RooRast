@@ -18,7 +18,6 @@ final class Lang
         'menu_settings'   => ['⚙️ تنظیمات', '⚙️ Settings'],
         'menu_shortcuts'  => ['🛠 لینک‌های میان‌بر', '🛠 Shortcuts'],
         'settings_title'  => ['⚙️ تنظیمات', '⚙️ Settings'],
-        'set_gender'      => ['🎭 چت ناشناس و جنسیت', '🎭 Anonymous chat and gender'],
         'set_links'       => ['🔗 مدیریت لینک‌های من', '🔗 Manage my links'],
         'set_name'        => ['👤 نام نمایشی', '👤 Display name'],
         'set_dup'         => ['🚫 جلوگیری از پیام تکراری', '🚫 Block duplicate messages'],
@@ -102,8 +101,6 @@ final class Lang
         'filter_on'       => ['🚫 فیلتر پیشرفته روشن است.', '🚫 Advanced filter is on.'],
         'dup_on'          => ['🚫 جلوگیری از پیام تکراری روشن است.', '🚫 Duplicate blocking is on.'],
         'ids_on'          => ['👀 شناسه پیام‌ها روشن است.', '👀 Message IDs are on.'],
-        'gender_title'    => ['🎭 چت ناشناس و جنسیت', '🎭 Anonymous chat and gender'],
-        'gender_hint'     => ['جنسیت فقط برای نمایش اختیاری است و هیچ‌وقت به گیرنده نشان داده نمی‌شود.', 'Gender is optional and is never shown to the receiver.'],
         'shortcuts_title' => ['🛠 لینک‌های میان‌بر', '🛠 Shortcuts'],
         'shortcuts_hint'  => ['میان‌برهای مفید تیم ارگنشین.', 'Useful shortcuts from the Argneshin team.'],
     ];

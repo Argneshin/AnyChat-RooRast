@@ -113,8 +113,13 @@ final class Schema
                 message_id BIGINT NOT NULL,
                 reason VARCHAR(255) NULL,
                 handled TINYINT NOT NULL DEFAULT 0,
+                status VARCHAR(16) NOT NULL DEFAULT 'pending',
+                assigned_to BIGINT NULL,
+                note TEXT NULL,
+                decision_reason VARCHAR(255) NULL,
                 created_at BIGINT NOT NULL,
-                KEY handled_idx (handled)
+                KEY handled_idx (handled),
+                KEY status_idx (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
             "CREATE TABLE IF NOT EXISTS {p}logs (
@@ -177,6 +182,101 @@ final class Schema
             "CREATE TABLE IF NOT EXISTS {p}webhook_updates (
                 update_id BIGINT NOT NULL PRIMARY KEY,
                 created_at BIGINT NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS {p}roles (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                slug VARCHAR(32) NOT NULL,
+                name VARCHAR(64) NOT NULL,
+                description VARCHAR(255) NULL,
+                is_system TINYINT NOT NULL DEFAULT 0,
+                created_at BIGINT NOT NULL,
+                UNIQUE KEY slug_uq (slug)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS {p}permissions (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                slug VARCHAR(64) NOT NULL,
+                name VARCHAR(64) NOT NULL,
+                description VARCHAR(255) NULL,
+                created_at BIGINT NOT NULL,
+                UNIQUE KEY slug_uq (slug)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS {p}role_permissions (
+                role_id INT NOT NULL,
+                permission_slug VARCHAR(64) NOT NULL,
+                created_at BIGINT NOT NULL,
+                PRIMARY KEY (role_id, permission_slug),
+                KEY perm_idx (permission_slug)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS {p}user_roles (
+                user_id BIGINT NOT NULL,
+                role_id INT NOT NULL,
+                assigned_by BIGINT NULL,
+                assigned_at BIGINT NOT NULL,
+                PRIMARY KEY (user_id, role_id),
+                KEY role_idx (role_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS {p}audit_logs (
+                id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                actor_id BIGINT NULL,
+                actor_role VARCHAR(32) NULL,
+                action VARCHAR(64) NOT NULL,
+                target_type VARCHAR(32) NULL,
+                target_id VARCHAR(64) NULL,
+                reason VARCHAR(255) NULL,
+                result VARCHAR(16) NOT NULL DEFAULT 'success',
+                meta TEXT NULL,
+                ip VARCHAR(45) NULL,
+                user_agent VARCHAR(255) NULL,
+                created_at BIGINT NOT NULL,
+                KEY action_idx (action),
+                KEY actor_idx (actor_id),
+                KEY target_idx (target_type, target_id),
+                KEY created_idx (created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS {p}migrations (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                version VARCHAR(32) NOT NULL,
+                name VARCHAR(128) NOT NULL,
+                checksum CHAR(64) NULL,
+                applied_at BIGINT NOT NULL,
+                status VARCHAR(16) NOT NULL DEFAULT 'applied',
+                UNIQUE KEY version_uq (version)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS {p}broadcast_campaigns (
+                id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                creator_id BIGINT NOT NULL,
+                title VARCHAR(128) NULL,
+                message_text TEXT NOT NULL,
+                filters TEXT NULL,
+                status VARCHAR(16) NOT NULL DEFAULT 'draft',
+                total_recipients INT NOT NULL DEFAULT 0,
+                sent_count INT NOT NULL DEFAULT 0,
+                failed_count INT NOT NULL DEFAULT 0,
+                created_at BIGINT NOT NULL,
+                started_at BIGINT NULL,
+                finished_at BIGINT NULL,
+                KEY status_idx (status),
+                KEY creator_idx (creator_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS {p}broadcast_queue (
+                id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                campaign_id BIGINT NOT NULL,
+                user_id BIGINT NOT NULL,
+                status VARCHAR(16) NOT NULL DEFAULT 'pending',
+                attempts INT NOT NULL DEFAULT 0,
+                last_error VARCHAR(255) NULL,
+                created_at BIGINT NOT NULL,
+                sent_at BIGINT NULL,
+                KEY campaign_status_idx (campaign_id, status),
+                KEY user_idx (user_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         ];
     }
@@ -268,6 +368,35 @@ final class Schema
         } catch (Throwable $e) {
             error_log('migrate rate_limits: ' . $e->getMessage());
         }
+        // reports.status column
+        try {
+            $exists = Db::value(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
+                [Db::prefix() . 'reports', 'status']
+            );
+            if ((int) $exists === 0) {
+                Db::pdo()->exec(Db::sql("ALTER TABLE {p}reports ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'pending'"));
+                Db::run("UPDATE {p}reports SET status = IF(handled = 1, 'resolved', 'pending')");
+                $done[] = 'reports.status';
+            }
+        } catch (Throwable $e) {
+            error_log('migrate reports.status: ' . $e->getMessage());
+        }
+        // reports.assigned_to, notes
+        foreach (['assigned_to' => "ALTER TABLE {p}reports ADD COLUMN assigned_to BIGINT NULL", 'note' => "ALTER TABLE {p}reports ADD COLUMN note TEXT NULL", 'decision_reason' => "ALTER TABLE {p}reports ADD COLUMN decision_reason VARCHAR(255) NULL"] as $col => $sql) {
+            try {
+                $exists = Db::value(
+                    "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
+                    [Db::prefix() . 'reports', $col]
+                );
+                if ((int) $exists === 0) {
+                    Db::pdo()->exec(Db::sql($sql));
+                    $done[] = 'reports.' . $col;
+                }
+            } catch (Throwable $e) {
+                error_log('migrate reports.' . $col . ': ' . $e->getMessage());
+            }
+        }
         // webhook_updates
         try {
             $exists = Db::value(
@@ -285,9 +414,34 @@ final class Schema
             error_log('migrate webhook_updates: ' . $e->getMessage());
         }
         try {
-            Db::run("DELETE FROM {p}settings WHERE `key` = 'webhook_secret_plain'");
+            Db::run("DELETE FROM {p}settings WHERE k = 'webhook_secret_plain'");
         } catch (Throwable $e) {
             error_log('migrate cleanup secret: ' . $e->getMessage());
+        }
+        // Ensure all declared tables exist (idempotent)
+        foreach (self::statements() as $sql) {
+            if (!preg_match('/CREATE TABLE IF NOT EXISTS \{p\}([a-z_]+)/i', $sql, $m)) {
+                continue;
+            }
+            $tbl = $m[1];
+            try {
+                $exists = Db::value(
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?",
+                    [Db::prefix() . $tbl]
+                );
+                if ((int) $exists === 0) {
+                    Db::pdo()->exec(Db::sql($sql));
+                    $done[] = $tbl;
+                }
+            } catch (Throwable $e) {
+                error_log('migrate table ' . $tbl . ': ' . $e->getMessage());
+            }
+        }
+        // Seed RBAC defaults
+        try {
+            self::seedRbac();
+        } catch (Throwable $e) {
+            error_log('seedRbac: ' . $e->getMessage());
         }
         return $done;
     }
@@ -426,5 +580,73 @@ final class Schema
 
         H::setSetting('migrated_v1_at', (string) $now);
         return $stats;
+    }
+
+    /** Seed default roles and permissions (idempotent) */
+    public static function seedRbac(): void
+    {
+        $roles = [
+            ['super_admin', 'Super Admin', 'دسترسی کامل', 1],
+            ['admin', 'Admin', 'مدیریت کاربران، پیام‌ها، لینک‌ها، گزارش‌ها', 1],
+            ['moderator', 'Moderator', 'رسیدگی به گزارش‌ها و Moderation', 1],
+            ['support', 'Support', 'پشتیبانی کاربران', 1],
+            ['analyst', 'Analyst', 'فقط خواندنی آمار و گزارش‌ها', 1],
+        ];
+        foreach ($roles as [$slug, $name, $desc, $sys]) {
+            Db::run(
+                "INSERT IGNORE INTO {p}roles (slug, name, description, is_system, created_at) VALUES (?, ?, ?, ?, ?)",
+                [$slug, $name, $desc, $sys, time()]
+            );
+        }
+        $perms = [
+            'admin.panel', 'users.view', 'users.edit', 'users.ban', 'users.delete',
+            'messages.view', 'messages.delete', 'reports.view', 'reports.handle', 'reports.escalate',
+            'links.view', 'links.manage', 'payments.view', 'payments.reconcile',
+            'settings.view', 'settings.edit', 'audit.view', 'broadcast.create', 'broadcast.send',
+            'stats.view',
+        ];
+        foreach ($perms as $p) {
+            Db::run(
+                "INSERT IGNORE INTO {p}permissions (slug, name, description, created_at) VALUES (?, ?, ?, ?)",
+                [$p, $p, null, time()]
+            );
+        }
+        // Role -> permission mapping
+        $map = [
+            'super_admin' => $perms,
+            'admin' => ['admin.panel', 'users.view', 'users.edit', 'users.ban', 'messages.view', 'messages.delete', 'reports.view', 'reports.handle', 'links.view', 'links.manage', 'stats.view', 'broadcast.create'],
+            'moderator' => ['admin.panel', 'messages.view', 'reports.view', 'reports.handle', 'reports.escalate', 'users.view'],
+            'support' => ['admin.panel', 'users.view', 'messages.view', 'reports.view', 'stats.view'],
+            'analyst' => ['stats.view', 'reports.view'],
+        ];
+        foreach ($map as $roleSlug => $permList) {
+            $role = Db::one("SELECT id FROM {p}roles WHERE slug = ? LIMIT 1", [$roleSlug]);
+            if (!$role) {
+                continue;
+            }
+            $roleId = (int) $role['id'];
+            foreach ($permList as $perm) {
+                Db::run(
+                    "INSERT IGNORE INTO {p}role_permissions (role_id, permission_slug, created_at) VALUES (?, ?, ?)",
+                    [$roleId, $perm, time()]
+                );
+            }
+        }
+        // Assign super_admin role to configured admin IDs
+        $adminIds = H::$cfg['admin']['ids'] ?? [];
+        $superRole = Db::one("SELECT id FROM {p}roles WHERE slug = 'super_admin' LIMIT 1");
+        if ($superRole) {
+            $rid = (int) $superRole['id'];
+            foreach ($adminIds as $aid) {
+                $aid = (int) $aid;
+                if ($aid <= 0) {
+                    continue;
+                }
+                Db::run(
+                    "INSERT IGNORE INTO {p}user_roles (user_id, role_id, assigned_by, assigned_at) VALUES (?, ?, NULL, ?)",
+                    [$aid, $rid, time()]
+                );
+            }
+        }
     }
 }

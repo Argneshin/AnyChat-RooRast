@@ -111,6 +111,7 @@ function admin_handle_callback(array $user, string $action, string $arg): void
             $new = ((string) ($target['user_level'] ?? 'normal') === 'vip') ? 'normal' : 'vip';
             Db::run("UPDATE {p}users SET user_level = ? WHERE id = ?", [$new, $targetId]);
             H::log($chatId, 'admin_set_level', ['target' => $targetId, 'level' => $new]);
+            Audit::log($chatId, 'admin_set_level', 'user', $targetId, 'success', '', ['level' => $new]);
             Telegram::answer('', 'سطح تغییر کرد');
             admin_show_user_manage($user, $targetId);
             break;
@@ -147,18 +148,16 @@ function admin_handle_state(array $user, string $state, string $text): bool
             Telegram::send($chatId, UI::t('invalid', $user));
             return true;
         }
-        $users = Db::all("SELECT id FROM {p}users");
-        $sent = 0;
-        foreach ($users as $u) {
-            if (Telegram::send((int) $u['id'], "📢 " . H::e($text)) > 0) {
-                $sent++;
-            }
-        }
+        $ids = array_column(Db::all("SELECT id FROM {p}users"), 'id');
+        $cid = Broadcast::createCampaign($chatId, 'Broadcast', $text);
+        Broadcast::enqueue($cid, $ids);
+        Broadcast::approve($cid);
         Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
-        Telegram::send($chatId, "✅ ارسال شد به $sent کاربر.", [
+        Telegram::send($chatId, "✅ کمپین #$cid ساخته شد و در صف ارسال قرار گرفت.\nتعداد گیرندگان: " . count($ids), [
             'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
         ]);
-        H::log($chatId, 'broadcast', ['sent' => $sent]);
+        Audit::log($chatId, 'broadcast_create', 'campaign', $cid, 'success', '', ['recipients' => count($ids)]);
+        H::log($chatId, 'broadcast', ['campaign' => $cid, 'recipients' => count($ids)]);
         return true;
     }
     if ($state === 'admin_user_lookup') {
@@ -196,6 +195,7 @@ function admin_handle_state(array $user, string $state, string $text): bool
         }
         Db::insert("INSERT INTO {p}plaques (user_id, name, earned_at) VALUES (?, ?, ?)", [$targetId, mb_substr($name, 0, 64), time()]);
         H::log($chatId, 'admin_award_plaque', ['target' => $targetId, 'name' => $name]);
+        Audit::log($chatId, 'admin_award_plaque', 'user', $targetId, 'success', '', ['name' => $name]);
         Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);
         Telegram::send($chatId, "✅ پلاک «" . H::e($name) . "» به کاربر $targetId اعطا شد.", [
             'reply_markup' => json_encode(['inline_keyboard' => [

@@ -20,8 +20,19 @@ require_once __DIR__ . '/Telegram.php';
 require_once __DIR__ . '/Helpers.php';
 require_once __DIR__ . '/Lang.php';
 require_once __DIR__ . '/Schema.php';
+require_once __DIR__ . '/Rbac.php';
+require_once __DIR__ . '/Audit.php';
+require_once __DIR__ . '/MigrationRunner.php';
+require_once __DIR__ . '/Broadcast.php';
 
 H::boot($config);
+// Security headers (best-effort, only if headers not yet sent)
+if (!headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('X-XSS-Protection: 1; mode=block');
+}
 Telegram::boot((string) ($config['bot']['token'] ?? ''));
 
 $dbReady = false;
@@ -33,6 +44,15 @@ if (!empty($config['db']['name'])) {
             Schema::migrate();
         } catch (Throwable $e) {
             error_log('schema migrate failed: ' . $e->getMessage());
+        }
+        // Versioned migrations
+        try {
+            MigrationRunner::ensureTable();
+            MigrationRunner::register('0001', 'initial_schema', function () { Schema::install(); Schema::defaults(); });
+            MigrationRunner::register('0002', 'rbac_tables', function () { Schema::seedRbac(); });
+            MigrationRunner::runPending();
+        } catch (Throwable $e) {
+            error_log('migration runner failed: ' . $e->getMessage());
         }
     } catch (Throwable $e) {
         error_log('DB boot failed: ' . $e->getMessage());

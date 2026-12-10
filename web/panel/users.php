@@ -17,27 +17,82 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $level = 'normal';
             }
             Db::run("UPDATE {p}users SET user_level = ? WHERE id = ?", [$level, $targetId]);
-            H::log((int) $user['id'], 'admin_set_level', ['target' => $targetId, 'level' => $level]);
+            Audit::log((int) $user['id'], 'user_set_level', 'user', $targetId, 'success', '', ['level' => $level]);
         } elseif ($action === 'award_plaque') {
             $name = trim((string) ($_POST['plaque_name'] ?? ''));
             if ($name !== '') {
                 Db::insert("INSERT INTO {p}plaques (user_id, name, earned_at) VALUES (?, ?, ?)", [$targetId, mb_substr($name, 0, 64), time()]);
-                H::log((int) $user['id'], 'admin_award_plaque', ['target' => $targetId, 'name' => $name]);
+                Audit::log((int) $user['id'], 'user_award_plaque', 'user', $targetId, 'success', '', ['name' => $name]);
             }
+        } elseif ($action === 'toggle_ban') {
+            $u = Db::one("SELECT is_banned FROM {p}users WHERE id = ? LIMIT 1", [$targetId]);
+            $new = ((int) ($u['is_banned'] ?? 0) === 1) ? 0 : 1;
+            Db::run("UPDATE {p}users SET is_banned = ?, ban_until = NULL WHERE id = ?", [$new, $targetId]);
+            Audit::log((int) $user['id'], 'user_toggle_ban', 'user', $targetId, 'success', '', ['banned' => $new]);
         }
     }
     H::redirect(H::base() . '/web/panel/users.php?ok=1');
 }
 
+// Search/filter
+$search = trim((string) ($_GET['q'] ?? ''));
+$status = trim((string) ($_GET['status'] ?? ''));
+$levelFilter = trim((string) ($_GET['level'] ?? ''));
 $perPage = 25;
 $page = max(1, (int) ($_GET['page'] ?? 1));
 $offset = ($page - 1) * $perPage;
-$total = (int) Db::value("SELECT COUNT(*) FROM {p}users");
-$rows = Db::all("SELECT u.id, u.uid, u.username, u.display_name, u.is_banned, u.user_level, u.created_at, COUNT(p.id) AS plaque_count FROM {p}users u LEFT JOIN {p}plaques p ON p.user_id = u.id GROUP BY u.id ORDER BY u.id DESC LIMIT $perPage OFFSET $offset");
+
+$where = [];
+$params = [];
+if ($search !== '') {
+    if (preg_match('/^\d+$/', $search)) {
+        $where[] = 'u.id = ?';
+        $params[] = (int) $search;
+    } else {
+        $where[] = '(u.username LIKE ? OR u.display_name LIKE ? OR u.uid LIKE ?)';
+        $like = '%' . $search . '%';
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+    }
+}
+if ($status === 'banned') {
+    $where[] = 'u.is_banned = 1';
+} elseif ($status === 'active') {
+    $where[] = 'u.is_banned = 0';
+}
+if ($levelFilter === 'vip' || $levelFilter === 'normal') {
+    $where[] = 'u.user_level = ?';
+    $params[] = $levelFilter;
+}
+$whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+
+$total = (int) Db::value("SELECT COUNT(*) FROM {p}users u $whereSql", $params);
+$rows = Db::all(
+    "SELECT u.id, u.uid, u.username, u.display_name, u.is_banned, u.user_level, u.created_at, COUNT(p.id) AS plaque_count
+     FROM {p}users u LEFT JOIN {p}plaques p ON p.user_id = u.id
+     $whereSql GROUP BY u.id ORDER BY u.id DESC LIMIT $perPage OFFSET $offset",
+    $params
+);
+
 layout_start('کاربران', $user);
 ?>
 <h2>کاربران</h2>
 <?php if (isset($_GET['ok'])): ?><div class="alert alert-ok">ذخیره شد.</div><?php endif; ?>
+<form method="get" style="margin-bottom:16px;display:flex;gap:8px;flex-wrap:wrap">
+  <input name="q" placeholder="جستجو (id/username/uid)" value="<?php echo H::e($search); ?>">
+  <select name="status">
+    <option value="">همه وضعیت‌ها</option>
+    <option value="active" <?php echo $status === 'active' ? 'selected' : ''; ?>>فعال</option>
+    <option value="banned" <?php echo $status === 'banned' ? 'selected' : ''; ?>>مسدود</option>
+  </select>
+  <select name="level">
+    <option value="">همه سطوح</option>
+    <option value="normal" <?php echo $levelFilter === 'normal' ? 'selected' : ''; ?>>معمولی</option>
+    <option value="vip" <?php echo $levelFilter === 'vip' ? 'selected' : ''; ?>>VIP</option>
+  </select>
+  <button type="submit">فیلتر</button>
+</form>
 <table class="table">
 <tr><th>آیدی</th><th>UID</th><th>نام</th><th>یوزرنیم</th><th>سطح</th><th>پلاک‌ها</th><th>وضعیت</th><th>تاریخ</th><th>عملیات</th></tr>
 <?php foreach ($rows as $r): ?>
@@ -69,6 +124,12 @@ layout_start('کاربران', $user);
     <input name="plaque_name" placeholder="نام پلاک" style="width:90px">
     <button type="submit">پلاک</button>
   </form>
+  <form method="post" style="display:inline-block;margin:2px 0">
+    <input type="hidden" name="csrf" value="<?php echo H::e(H::csrfToken()); ?>">
+    <input type="hidden" name="user_id" value="<?php echo (int) $r['id']; ?>">
+    <input type="hidden" name="action" value="toggle_ban">
+    <button type="submit"><?php echo (int) $r['is_banned'] === 1 ? 'رفع بن' : 'بن'; ?></button>
+  </form>
 </td>
 </tr>
 <?php endforeach; ?>
@@ -79,7 +140,7 @@ if ($totalPages > 1):
 ?>
 <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
 <?php for ($i = 1; $i <= $totalPages; $i++): ?>
-<a class="btn <?php echo $i === $page ? '' : 'btn-secondary'; ?>" href="?page=<?php echo $i; ?>"><?php echo $i; ?></a>
+<a class="btn <?php echo $i === $page ? '' : 'btn-secondary'; ?>" href="?page=<?php echo $i; ?>&q=<?php echo urlencode($search); ?>&status=<?php echo urlencode($status); ?>&level=<?php echo urlencode($levelFilter); ?>"><?php echo $i; ?></a>
 <?php endfor; ?>
 </div>
 <?php endif; ?>

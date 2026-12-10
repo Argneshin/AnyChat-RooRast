@@ -58,7 +58,30 @@ final class H
     public static function isAdmin(int $userId): bool
     {
         $ids = array_map('intval', (array) (self::$cfg['admin']['ids'] ?? []));
-        return in_array($userId, $ids, true);
+        if (in_array($userId, $ids, true)) {
+            return true;
+        }
+        try {
+            return Rbac::hasRole($userId, 'super_admin') || Rbac::hasRole($userId, 'admin');
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
+    public static function hasPermission(int $userId, string $permission): bool
+    {
+        if (H::isAdmin($userId)) {
+            // Config admins have all permissions
+            $ids = array_map('intval', (array) (self::$cfg['admin']['ids'] ?? []));
+            if (in_array($userId, $ids, true)) {
+                return true;
+            }
+        }
+        try {
+            return Rbac::has($userId, $permission);
+        } catch (Throwable $e) {
+            return false;
+        }
     }
 
     /** شناسه ثابت ۸ کاراکتری */
@@ -259,6 +282,14 @@ final class H
             Db::run("UPDATE {p}users SET is_banned = 0, ban_until = NULL WHERE is_banned = 1 AND ban_until IS NOT NULL AND ban_until <= ?", [time()]);
             Db::run("DELETE FROM {p}spam WHERE created_at < ?", [time() - 86400]);
             Db::run("DELETE FROM {p}sessions WHERE expires_at < ?", [time()]);
+            Db::run("DELETE FROM {p}webhook_updates WHERE created_at < ?", [time() - 86400]);
+            Db::run("DELETE FROM {p}rate_limits WHERE window_start < ?", [time() - 86400]);
+            // Process broadcast queue batch
+            try {
+                Broadcast::processBatch(20);
+            } catch (Throwable $e) {
+                error_log('broadcast batch failed: ' . $e->getMessage());
+            }
             self::setSetting('last_cron_at', (string) time());
         } catch (Throwable $e) {
             error_log('cron failed: ' . $e->getMessage());

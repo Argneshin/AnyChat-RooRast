@@ -4,7 +4,8 @@ require_once __DIR__ . '/../../tests/bootstrap.php';
 $required = [
     'users', 'messages', 'links', 'channels', 'blocks', 'reports',
     'sessions', 'settings', 'logs', 'spam', 'plaques', 'star_payments',
-    'rate_limits', 'webhook_updates',
+    'rate_limits', 'webhook_updates', 'roles', 'permissions', 'role_permissions',
+    'user_roles', 'audit_logs', 'migrations', 'broadcast_campaigns', 'broadcast_queue',
 ];
 foreach ($required as $table) {
     $exists = Db::value(

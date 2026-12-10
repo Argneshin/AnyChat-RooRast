@@ -44,7 +44,6 @@ final class UI
             [['text' => $t('set_cat_links'), 'callback_data' => 'cb:set:cat_links', 'style' => 'primary']],
             [['text' => $t('set_cat_channels'), 'callback_data' => 'cb:set:cat_channels', 'style' => 'primary']],
             [['text' => $t('set_cat_payments'), 'callback_data' => 'cb:set:cat_payments', 'style' => 'success']],
-            [['text' => $t('set_cat_security'), 'callback_data' => 'cb:set:cat_security', 'style' => 'primary']],
             [['text' => $t('set_cat_other'), 'callback_data' => 'cb:set:cat_other', 'style' => 'primary']],
             [['text' => $t('set_close'), 'callback_data' => 'cb:set:close', 'style' => 'danger']],
         ]];
@@ -83,7 +82,6 @@ final class UI
                 $rows[] = [['text' => $t('set_stars'), 'callback_data' => 'cb:set:stars', 'style' => 'success']];
                 break;
             case 'cat_security':
-                $rows[] = [['text' => $t('set_gender'), 'callback_data' => 'cb:set:gender']];
                 break;
             case 'cat_other':
                 $rows[] = [['text' => $t('set_close'), 'callback_data' => 'cb:set:close', 'style' => 'danger']];
