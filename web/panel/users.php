@@ -29,6 +29,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $new = ((int) ($u['is_banned'] ?? 0) === 1) ? 0 : 1;
             Db::run("UPDATE {p}users SET is_banned = ?, ban_until = NULL WHERE id = ?", [$new, $targetId]);
             Audit::log((int) $user['id'], 'user_toggle_ban', 'user', $targetId, 'success', '', ['banned' => $new]);
+        } elseif ($action === 'set_role') {
+            $roleSlug = trim((string) ($_POST['role_slug'] ?? ''));
+            $op = (string) ($_POST['role_op'] ?? 'assign'); // assign | revoke
+            // Permission check: users.edit required
+            if (!H::hasPermission((int) $user['id'], 'users.edit')) {
+                http_response_code(403);
+                exit('دسترسی ندارید.');
+            }
+            // Protect super_admin: only super admins can assign/revoke it
+            if ($roleSlug === 'super_admin' && !Rbac::isSuperAdmin((int) $user['id'])) {
+                Audit::log((int) $user['id'], 'user_set_role', 'user', $targetId, 'denied', 'not_super_admin', ['role' => $roleSlug, 'op' => $op]);
+                H::redirect(H::base() . '/web/panel/users.php?err=perm');
+                return;
+            }
+            // Prevent self-escalation to super_admin
+            if ($targetId === (int) $user['id'] && $roleSlug === 'super_admin' && $op === 'assign') {
+                Audit::log((int) $user['id'], 'user_set_role', 'user', $targetId, 'denied', 'self_escalation', ['role' => $roleSlug]);
+                H::redirect(H::base() . '/web/panel/users.php?err=self');
+                return;
+            }
+            // Protect last super admin from revoke
+            if ($roleSlug === 'super_admin' && $op === 'revoke' && Rbac::superAdminCount() <= 1) {
+                Audit::log((int) $user['id'], 'user_set_role', 'user', $targetId, 'denied', 'last_super_admin', ['role' => $roleSlug]);
+                H::redirect(H::base() . '/web/panel/users.php?err=lastsa');
+                return;
+            }
+            if ($op === 'revoke') {
+                $ok = Rbac::revokeRole($targetId, $roleSlug);
+                Audit::log((int) $user['id'], 'user_revoke_role', 'user', $targetId, $ok ? 'success' : 'fail', '', ['role' => $roleSlug]);
+            } else {
+                $ok = Rbac::assignRole($targetId, $roleSlug, (int) $user['id']);
+                Audit::log((int) $user['id'], 'user_assign_role', 'user', $targetId, $ok ? 'success' : 'fail', '', ['role' => $roleSlug]);
+            }
         }
     }
     H::redirect(H::base() . '/web/panel/users.php?ok=1');
@@ -74,11 +107,23 @@ $rows = Db::all(
      $whereSql GROUP BY u.id ORDER BY u.id DESC LIMIT $perPage OFFSET $offset",
     $params
 );
+// Fetch roles for displayed users
+$userRolesMap = [];
+$ids = array_column($rows, 'id');
+if ($ids) {
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $rr = Db::all("SELECT ur.user_id, r.slug, r.name FROM {p}user_roles ur JOIN {p}roles r ON r.id = ur.role_id WHERE ur.user_id IN ($ph)", $ids);
+    foreach ($rr as $r) {
+        $userRolesMap[(int) $r['user_id']][] = $r;
+    }
+}
+$allRoles = Rbac::allRoles();
 
 layout_start('کاربران', $user);
 ?>
 <h2>کاربران</h2>
 <?php if (isset($_GET['ok'])): ?><div class="alert alert-ok">ذخیره شد.</div><?php endif; ?>
+<?php if (isset($_GET['err'])): ?><div class="alert alert-err">عملیات انجام نشد: <?php echo H::e((string) $_GET['err']); ?></div><?php endif; ?>
 <form method="get" style="margin-bottom:16px;display:flex;gap:8px;flex-wrap:wrap">
   <input name="q" placeholder="جستجو (id/username/uid)" value="<?php echo H::e($search); ?>">
   <select name="status">
@@ -94,7 +139,7 @@ layout_start('کاربران', $user);
   <button type="submit">فیلتر</button>
 </form>
 <table class="table">
-<tr><th>آیدی</th><th>UID</th><th>نام</th><th>یوزرنیم</th><th>سطح</th><th>پلاک‌ها</th><th>وضعیت</th><th>تاریخ</th><th>عملیات</th></tr>
+<tr><th>آیدی</th><th>UID</th><th>نام</th><th>یوزرنیم</th><th>سطح</th><th>نقش‌ها</th><th>پلاک‌ها</th><th>وضعیت</th><th>تاریخ</th><th>عملیات</th></tr>
 <?php foreach ($rows as $r): ?>
 <?php $pc = (int) ($r['plaque_count'] ?? 0); ?>
 <tr>
@@ -103,6 +148,16 @@ layout_start('کاربران', $user);
 <td><?php echo H::e((string) ($r['display_name'] ?? '')); ?></td>
 <td><?php echo H::e((string) ($r['username'] ?? '')); ?></td>
 <td><?php echo ((string) ($r['user_level'] ?? 'normal') === 'vip') ? 'VIP' : 'معمولی'; ?></td>
+<td><?php
+  $urs = $userRolesMap[(int) $r['id']] ?? [];
+  if ($urs) {
+    foreach ($urs as $ur) {
+      echo '<span class="badge" style="margin:1px">' . H::e($ur['slug']) . '</span> ';
+    }
+  } else {
+    echo '—';
+  }
+?></td>
 <td><?php echo $pc; ?></td>
 <td><?php echo (int) $r['is_banned'] === 1 ? '⛔️' : '✅'; ?></td>
 <td><?php echo date('Y-m-d', (int) $r['created_at']); ?></td>
@@ -129,6 +184,21 @@ layout_start('کاربران', $user);
     <input type="hidden" name="user_id" value="<?php echo (int) $r['id']; ?>">
     <input type="hidden" name="action" value="toggle_ban">
     <button type="submit"><?php echo (int) $r['is_banned'] === 1 ? 'رفع بن' : 'بن'; ?></button>
+  </form>
+  <form method="post" style="display:inline-block;margin:2px 0">
+    <input type="hidden" name="csrf" value="<?php echo H::e(H::csrfToken()); ?>">
+    <input type="hidden" name="user_id" value="<?php echo (int) $r['id']; ?>">
+    <input type="hidden" name="action" value="set_role">
+    <select name="role_slug">
+      <?php foreach ($allRoles as $rl): ?>
+      <option value="<?php echo H::e($rl['slug']); ?>"><?php echo H::e($rl['slug']); ?></option>
+      <?php endforeach; ?>
+    </select>
+    <select name="role_op">
+      <option value="assign">اعطا</option>
+      <option value="revoke">لغو</option>
+    </select>
+    <button type="submit">نقش</button>
   </form>
 </td>
 </tr>
