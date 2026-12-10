@@ -37,6 +37,12 @@ final class UI
     public static function settings(array $user): array
     {
         $t = fn(string $k) => self::t($k, $user);
+        // Reflect aggregate state of delivery/ids/filter from the primary link.
+        $primary = Db::one("SELECT * FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1", [(int) ($user['id'] ?? 0)]);
+        $deliveryMode = (string) ($primary['delivery_mode'] ?? 'direct');
+        $idsOn = (int) ($primary['seen_tick'] ?? 0);
+        $filterOn = (int) ($primary['filter_on'] ?? 0);
+        $deliveryLabel = '📥 نحوه دریافت پیام؟: ' . ($deliveryMode === 'button' ? 'با دکمه مشاهده' : 'مستقیم');
         return ['inline_keyboard' => [
             [['text' => '📨 تنظیمات مربوط به نجوا', 'callback_data' => 'cb:set:whisper_settings', 'style' => 'primary']],
             [['text' => '🎭 چت ناشناس و جنسیت', 'callback_data' => 'cb:set:gender', 'style' => 'primary']],
@@ -45,13 +51,13 @@ final class UI
             [['text' => '📝 تنظیم متن خوش ‌آمدگویی', 'callback_data' => 'cb:set:welcome', 'style' => 'primary']],
             [['text' => '📈 آمار من', 'callback_data' => 'cb:set:stats', 'style' => 'primary']],
             [['text' => '📢 مدیریت کانال‌های من', 'callback_data' => 'cb:set:channels', 'style' => 'primary']],
-            [['text' => '📥 نحوه دریافت پیام؟', 'callback_data' => 'cb:set:delivery', 'style' => 'primary']],
+            [['text' => $deliveryLabel, 'callback_data' => 'cb:set:delivery', 'style' => 'primary']],
             [['text' => '👤 نام نمایشی', 'callback_data' => 'cb:set:name', 'style' => 'primary']],
             [['text' => '🌐 زبان', 'callback_data' => 'cb:set:lang', 'style' => 'primary']],
             [['text' => '🚫 جلوگیری از پیام تکراری', 'callback_data' => 'cb:set:dup', 'style' => 'primary']],
             [['text' => 'خاموش کردن بات', 'callback_data' => 'cb:set:sleep', 'style' => 'primary']],
-            [['text' => '🚫 فیلتر پیام های دریافتی', 'callback_data' => 'cb:set:filter', 'style' => 'primary']],
-            [['text' => '👀 شناسه پیام‌ها', 'callback_data' => 'cb:set:ids', 'style' => 'primary']],
+            [['text' => '🚫 فیلتر پیام های دریافتی ' . ($filterOn ? '🟢' : '🔴'), 'callback_data' => 'cb:set:filter', 'style' => 'primary']],
+            [['text' => '👀 شناسه پیام‌ها ' . ($idsOn ? '🟢' : '🔴'), 'callback_data' => 'cb:set:ids', 'style' => 'primary']],
             [['text' => 'معافیت با استارز', 'callback_data' => 'cb:set:stars', 'style' => 'success']],
             [['text' => '✖️ بستن پنل', 'callback_data' => 'cb:set:close', 'style' => 'danger']],
         ]];

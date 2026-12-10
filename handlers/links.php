@@ -63,9 +63,14 @@ function links_handle_state(array $user, string $state, string $text): bool
             return true;
         }
         $now = time();
+        // Inherit global delivery/ids/filter preferences from the primary link.
+        $primary = Db::one("SELECT delivery_mode, seen_tick, filter_on FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1", [$chatId]);
+        $deliveryMode = (string) ($primary['delivery_mode'] ?? 'direct');
+        $seenTick = (int) ($primary['seen_tick'] ?? 1);
+        $filterOn = (int) ($primary['filter_on'] ?? 0);
         $id = Db::insert(
-            "INSERT INTO {p}links (user_id, slug, created_at) VALUES (?, ?, ?)",
-            [$chatId, $slug, $now]
+            "INSERT INTO {p}links (user_id, slug, delivery_mode, seen_tick, filter_on, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            [$chatId, $slug, $deliveryMode, $seenTick, $filterOn, $now]
         );
         Audit::log($chatId, 'link_create', 'link', $id, 'success', '', ['slug' => $slug]);
         Db::run("UPDATE {p}users SET state = NULL, state_data = NULL WHERE id = ?", [$chatId]);

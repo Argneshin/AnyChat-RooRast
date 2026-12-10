@@ -92,17 +92,22 @@ function settings_handle_callback(array $user, string $sub): void
             if ($link) {
                 $new = (($link['delivery_mode'] ?? 'direct') === 'direct') ? 'button' : 'direct';
                 Db::run("UPDATE {p}links SET delivery_mode = ? WHERE user_id = ?", [$new, $chatId]);
-                Telegram::send($chatId, '📩 نحوه دریافت: ' . ($new === 'button' ? 'با دکمه مشاهده' : 'مستقیم'));
+                                Telegram::answer('', '📩 نحوه دریافت: ' . ($new === 'button' ? 'با دکمه مشاهده' : 'مستقیم'));
+                $user = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$chatId]) ?: $user;
+                settings_open($user);
             } else {
                 Telegram::send($chatId, UI::t('not_found', $user));
             }
             break;
+
         case 'ids':
             $link = Db::one("SELECT * FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1", [$chatId]);
             if ($link) {
                 $new = ((int) $link['seen_tick'] === 1) ? 0 : 1;
                 Db::run("UPDATE {p}links SET seen_tick = ? WHERE user_id = ?", [$new, $chatId]);
-                Telegram::send($chatId, $new ? '🟢 شناسه پیام‌ها روشن شد.' : '🔴 شناسه پیام‌ها خاموش شد.');
+                Telegram::answer('', $new ? '🟢 شناسه پیام‌ها روشن شد.' : '🔴 شناسه پیام‌ها خاموش شد.');
+                $user = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$chatId]) ?: $user;
+                settings_open($user);
             } else {
                 Telegram::send($chatId, UI::t('not_found', $user));
             }
@@ -112,7 +117,9 @@ function settings_handle_callback(array $user, string $sub): void
             if ($link) {
                 $new = ((int) $link['filter_on'] === 1) ? 0 : 1;
                 Db::run("UPDATE {p}links SET filter_on = ? WHERE user_id = ?", [$new, $chatId]);
-                Telegram::send($chatId, $new ? '🟢 فیلتر پیام‌های دریافتی روشن شد.' : '🔴 فیلتر پیام‌های دریافتی خاموش شد.');
+                Telegram::answer('', $new ? '🟢 فیلتر پیام‌های دریافتی روشن شد.' : '🔴 فیلتر پیام‌های دریافتی خاموش شد.');
+                $user = Db::one("SELECT * FROM {p}users WHERE id = ? LIMIT 1", [$chatId]) ?: $user;
+                settings_open($user);
             } else {
                 Telegram::send($chatId, UI::t('not_found', $user));
             }
