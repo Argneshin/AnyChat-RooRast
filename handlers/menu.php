@@ -119,20 +119,19 @@ function menu_send_link(array $user): void
     }
     $chatId = (int) $user['id'];
     $kbRows = [];
+    $lines = ['🔗 لینک‌های ناشناس تو:'];
     foreach ($links as $l) {
         $kbRows[] = [[
             'text' => (string) ($l['title'] ?: $l['slug']),
             'callback_data' => 'cb:link:open:' . (int) $l['id'],
             'style' => 'primary',
         ]];
+        $lines[] = UI::linkLine($l, $bot);
     }
     $kbRows[] = [['text' => UI::t('add_link', $user), 'callback_data' => 'cb:link:new', 'style' => 'success']];
-    Telegram::send($chatId, '🔗 لینک‌های ناشناس تو:', [
+    Telegram::send($chatId, implode("\n\n", $lines), [
         'reply_markup' => json_encode(['inline_keyboard' => $kbRows], JSON_UNESCAPED_UNICODE),
     ]);
-    foreach ($links as $l) {
-        Telegram::send($chatId, UI::linkLine($l, $bot));
-    }
 }
 
 function settings_open(array $user): void
