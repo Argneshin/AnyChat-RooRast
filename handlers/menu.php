@@ -259,19 +259,28 @@ function menu_send_link(array $user): void
         Db::run("INSERT INTO {p}links (user_id, slug, is_primary, created_at) VALUES (?, ?, 1, ?)", [(int) $user['id'], $slug, $now]);
         $links = Db::all("SELECT * FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC", [(int) $user['id']]);
     }
-    $chatId = (int) $user['id'];
-    $kbRows = [];
-    $lines = ['🔗 لینک‌های ناشناس تو:'];
+    $primary = $links[0];
     foreach ($links as $l) {
-        $kbRows[] = [[
-            'text' => (string) ($l['title'] ?: $l['slug']),
-            'callback_data' => 'cb:link:open:' . (int) $l['id'],
-            'style' => 'primary',
-        ]];
-        $lines[] = UI::linkLine($l, $bot);
+        if ((int) ($l['is_primary'] ?? 0) === 1) { $primary = $l; break; }
     }
-    $kbRows[] = [['text' => UI::t('add_link', $user), 'callback_data' => 'cb:link:new', 'style' => 'success']];
-    Telegram::send($chatId, implode("\n\n", $lines), [
+    $chatId = (int) $user['id'];
+    $slug = (string) $primary['slug'];
+    $linkUrl = 'https://t.me/' . $bot . '?start=' . $slug;
+    $lines = ['🔗 لینک ناشناس من (لینک اصلی):', $linkUrl];
+    $kbRows = [];
+    $kbRows[] = [['text' => 'اشتراک گذاری لینک ناشناس من', 'url' => 'https://t.me/share/url?url=' . urlencode($linkUrl), 'style' => 'primary']];
+    $kbRows[] = [['text' => '⚙️ مدیریت لینک‌های من', 'callback_data' => 'cb:set:links', 'style' => 'primary']];
+    // Sponsor/ad placement
+    $adText = H::setting('sponsor_ad_text', '');
+    $adLink = H::setting('sponsor_ad_link', '');
+    if ($adText !== '') {
+        $lines[] = '';
+        $lines[] = '📢 ' . $adText;
+        if ($adLink !== '') {
+            $lines[] = $adLink;
+        }
+    }
+    Telegram::send($chatId, implode("\n", $lines), [
         'reply_markup' => json_encode(['inline_keyboard' => $kbRows], JSON_UNESCAPED_UNICODE),
     ]);
 }

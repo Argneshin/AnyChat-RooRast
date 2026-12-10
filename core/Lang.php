@@ -12,7 +12,7 @@ final class Lang
 {
     private static array $dict = [
         'bot_name'        => ['راست‌چت | RastChat', 'RastChat | راست‌چت'],
-        'welcome'         => ["سلام 👋\nبه راست‌چت خوش آمدید.\nاینجا می‌توانید بی‌نام حرف بزنید و بی‌نام بشنوید — امن، ساده و بدون قضاوت.", "Hi 👋\nWelcome to RastChat.\nSpeak and listen anonymously — safe, simple, and judgment-free."],
+        'welcome'         => ["چه کاری می‌تونم برات انجام بدم؟", "What can I do for you?"],
         'menu_link'       => ['🔗 دریافت لینک ناشناس من', '🔗 My anonymous link'],
         'menu_chats'      => ['💬 گفتگوهای من', '💬 My chats'],
         'menu_settings'   => ['⚙️ تنظیمات', '⚙️ Settings'],
@@ -27,7 +27,7 @@ final class Lang
         'set_channels'    => ['📢 مدیریت کانال‌های من', '📢 Manage my channels'],
         'set_delivery'    => ['📩 نحوه دریافت پیام؟', '📩 How to receive messages?'],
         'set_ids'         => ['👀 شناسه پیام‌ها', '👀 Message IDs'],
-        'set_filter'      => ['🚫 فیلتر پیام‌های درید', '🚫 Advanced message filter'],
+        'set_filter'      => ['🚫 فیلتر پیام‌های دریافتی', '🚫 Advanced message filter'],
         'set_stars'       => ['🌟 معافیت با استارز', '🌟 Stars exemption'],
         'set_sleep'       => ['🌙 خاموش کردن بات (حالت خواب)', '🌙 Sleep mode'],
         'set_close'       => ['❌ بستن پنل', '❌ Close panel'],
