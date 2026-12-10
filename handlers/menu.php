@@ -182,7 +182,10 @@ function stranger_matching_start(array $user): void
         $recent = $lastSession && (int) ($lastSession['ended_at'] ?? 0) > time() - 1800;
         $partnerActive = Db::one("SELECT id FROM {p}stranger_sessions WHERE (user1 = ? OR user2 = ?) AND status = 'active' LIMIT 1", [$lastPartner, $lastPartner]);
         $partnerVisible = (int) (Db::value("SELECT stranger_visible FROM {p}users WHERE id = ? LIMIT 1", [$lastPartner]) ?? 0);
-        if ($recent && !$partnerActive && $partnerVisible === 1) {
+        $partnerGender = (string) (Db::value("SELECT gender FROM {p}users WHERE id = ? LIMIT 1", [$lastPartner]) ?? '');
+        $curGender = (string) ($user['gender'] ?? '');
+        $genderOk = ($curGender === '' || $curGender === 'unknown' || $partnerGender === '' || $partnerGender === 'unknown' || $curGender === $partnerGender);
+        if ($recent && !$partnerActive && $partnerVisible === 1 && $genderOk) {
             Db::run("INSERT INTO {p}stranger_sessions (user1, user2, status, created_at) VALUES (?, ?, 'active', ?)", [$chatId, $lastPartner, time()]);
             $kb = ['keyboard' => [[['text' => 'پایان']]], 'resize_keyboard' => true];
             Telegram::send($chatId, '🔗 دوباره به ناشناس قبلی وصل شدید! پیام بفرست. برای پایان «پایان» بفرست.', [
@@ -197,7 +200,7 @@ function stranger_matching_start(array $user): void
     }
     $visible = (int) ($user['stranger_visible'] ?? 1);
     if ($visible === 1) {
-        Db::run("INSERT INTO {p}stranger_queue (user_id, gender_filter, joined_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE joined_at = VALUES(joined_at)", [$chatId, $user['gender'] ?? null, time()]);
+        Db::run("INSERT INTO {p}stranger_queue (user_id, gender_filter, joined_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE gender_filter = VALUES(gender_filter), joined_at = VALUES(joined_at)", [$chatId, $user['gender'] ?? null, time()]);
     }
     // Remove invisible/stale partners from queue
     $stale = Db::all("SELECT user_id FROM {p}stranger_queue");
