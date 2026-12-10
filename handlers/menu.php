@@ -41,19 +41,10 @@ function menu_ensure_user(int $userId, ?array $from): array
 
 function menu_send_main(int $chatId, array $user): void
 {
-    $bot = H::$cfg['bot']['username'] ?? '';
-    $text = '✨ ' . UI::t('bot_name', $user) . "\n\n" . UI::profile($user) . "\n\n" . UI::t('welcome', $user);
+    $text = '✨ ' . UI::t('bot_name', $user) . "\n\n" . UI::t('welcome', $user);
     Telegram::send($chatId, $text, [
         'reply_markup' => json_encode(UI::mainKeyboard($user), JSON_UNESCAPED_UNICODE),
     ]);
-    if ($bot !== '') {
-        $links = Db::all("SELECT * FROM {p}links WHERE user_id = ? ORDER BY is_primary DESC, id ASC LIMIT 5", [(int) $user['id']]);
-        foreach ($links as $l) {
-            if ((int) $l['is_primary'] === 1) {
-                Telegram::send($chatId, UI::linkLine($l, $bot));
-            }
-        }
-    }
 }
 
 function menu_handle_start(array $user, string $payload): void
